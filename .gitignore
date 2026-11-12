@@ -482,4 +482,8 @@ $RECYCLE.BIN/
 *.swp
 
 CLAUDE.md
+Directory.Build.props
+
+prompt.md
+
 

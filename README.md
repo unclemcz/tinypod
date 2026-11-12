@@ -76,22 +76,57 @@ dotnet run              # 运行
 > **关于 NuGet 源**：`nuget.config` 把包源固定成了华为云镜像，国内拉包快很多。想用官方 nuget.org 或别的镜像，把那个 `<add key="huaweicloud" .../>` 换掉即可。
 
 
-| 目标平台 | 发布命令 |
-| --- | --- |
-| ‌Windows x64‌ | dotnet publish -c Release -r win-x64 --self-contained true |
-| ‌macOS Intel‌ | dotnet publish -c Release -r osx-x64 --self-contained true |
-| ‌macOS Apple Silicon‌ | dotnet publish -c Release -r osx-arm64 --self-contained true |
-| ‌Linux x64‌ | dotnet publish -c Release -r linux-x64 --self-contained true |
-| ‌Linux ARM64‌ | dotnet publish -c Release -r linux-arm64 --self-contained true |
+| 目标平台 | 发布命令 | publish 出来 |
+| --- | --- | --- |
+| ‌Windows x64‌ | dotnet publish -c Release -r win-x64 --self-contained true | 272 MB |
+| ‌macOS Intel‌ | dotnet publish -c Release -r osx-x64 --self-contained true | 113 MB |
+| ‌macOS Apple Silicon‌ | dotnet publish -c Release -r osx-arm64 --self-contained true | 121 MB |
+| ‌Linux x64‌ | dotnet publish -c Release -r linux-x64 --self-contained true | 171 MB |
+| ‌Linux ARM64‌ | dotnet publish -c Release -r linux-arm64 --self-contained true | 113 MB |
+
+> 产物里只有目标平台的 Whisper 原生库（见下面「打包为deb」一节）。`--self-contained true` 写不写都行：csproj 里 `SelfContained` 对带 `-r` 的构建已经打开了。
 
 ---
 ## 打包为deb （dotnet-deb）
-```
-dotnet tool install --global dotnet-deb
-dotnet deb install
 
--- export DOTNET_ROLL_FORWARD=Major
+### 关于 Whisper.net.AllRuntimes
+
+| 目录 | 内容 | 大小 |
+|---|---|---|
+| `runtimes/cuda12/` | CUDA 12（linux-x64 + win-x64） | 1.1 GB |
+| `runtimes/cuda/` | CUDA 13（linux-x64 + win-x64） | 312 MB |
+| `runtimes/vulkan/` | Vulkan（linux-x64 + win-x64） | 116 MB |
+| `runtimes/noavx/`、`runtimes/openvino/` | 无 AVX 的 CPU、OpenVINO | 12 MB |
+| `runtimes/coreml/` | CoreML（只有 macOS） | 5.3 MB |
+| `runtimes/linux-*`、`runtimes/macos-*`、`runtimes/win-*` | CPU 和其它平台 | 22 MB |
+
+
+
+### 命令
+
+```bash
+# 一次性的准备
+dotnet tool install --global dotnet-deb
+dotnet deb install          # 生成 Directory.Build.props（Packaging.Targets）
+
+# 打包（这个工具要 .NET 9，机器上只有 .NET 10 时要这一行）
+export DOTNET_ROLL_FORWARD=Major
+# 生成默认的包，不含cuda，包含cuda的完整包见后面
 dotnet deb -c Release -r linux-x64
+dotnet deb -c Release -r linux-arm64
+```
+产物：`bin/Release/net10.0/linux-x64/tinypod.0.1.0.linux-x64.deb`（39 MB）
+
+**带 CUDA 后端的包**（仅限于NVIDIA显卡的用户）：
+linux-x64
+```bash
+dotnet msbuild /t:CreateDeb /p:RuntimeIdentifier=linux-x64 /p:TargetFramework=net10.0 \
+  /p:Configuration=Release "/p:WhisperBackends=cpu%3Bnoavx%3Bvulkan%3Bopenvino%3Bcuda"
+```
+linux-arm64
+```bash
+dotnet msbuild /t:CreateDeb /p:RuntimeIdentifier=linux-arm64 /p:TargetFramework=net10.0 \
+  /p:Configuration=Release "/p:WhisperBackends=cpu%3Bnoavx%3Bvulkan%3Bopenvino%3Bcuda"
 ```
 
 ---

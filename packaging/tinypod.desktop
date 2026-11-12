@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=tinypod
+Comment=Podcast client with local Whisper transcription and translation
+Comment[zh_CN]=本地转写与翻译的播客客户端
+Exec=/usr/share/tinypod/tinypod
+Icon=tinypod
+Terminal=false
+Categories=AudioVideo;Player;Audio;
+Keywords=podcast;whisper;transcription;translation;播客;转写;翻译;
+StartupNotify=true
+StartupWMClass=tinypod

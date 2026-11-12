@@ -6,6 +6,58 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 
+    <!-- The runtimes the packages are restored for. dotnet-deb builds the package
+         for one of them and the restore has to know it, otherwise the publish
+         fails with "the assets file has no target for net10.0/linux-x64".
+         Every platform of the table in the README is in the list, so a package
+         can be built for any of them. -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64;win-x64;osx-x64;osx-arm64</RuntimeIdentifiers>
+
+    <!-- The package carries the runtime of .NET with it: the machine that installs
+         the deb needs nothing but the libraries of the system. Without this the
+         publish is framework-dependent, and the deb would not run on a machine
+         that has no .NET installed. -->
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+
+    <!-- What is written into the control file of the deb. -->
+    <Version>0.1.0</Version>
+    <Authors>Jacky Cheung</Authors>
+    <Description>Podcast client with local Whisper transcription and translation.</Description>
+
+  </PropertyGroup>
+
+  <!--
+    The native libraries of Whisper.net are put into the output by the packages
+    themselves — every platform, no matter which one is being built for. A build
+    for Linux therefore carries the Windows and the macOS libraries with it: more
+    than a gigabyte of them, half of it the CUDA build of Windows. Only the
+    libraries of the platform that is being built belong in the package.
+  -->
+  <PropertyGroup>
+    <!-- The platform the build is for. The Whisper packages call the macOS
+         folders the way they were called before: osx-arm64 is macos-arm64 there.
+         Without a runtime it is the platform of the machine that does the build:
+         the portable one, not the one with the release of the system in it
+         (ubuntu.26.04-x64). -->
+    <WhisperRid Condition="'$(RuntimeIdentifier)' == 'osx-x64'">macos-x64</WhisperRid>
+    <WhisperRid Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">macos-arm64</WhisperRid>
+    <WhisperRid Condition="'$(WhisperRid)' == '' AND '$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</WhisperRid>
+    <WhisperRid Condition="'$(WhisperRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</WhisperRid>
+  </PropertyGroup>
+
+  <!--
+    WhisperBackends says which backends are wanted: cpu (always there), cuda (the
+    CUDA build of whisper.cpp, the big one), vulkan, openvino, noavx and coreml.
+    The CUDA build is not in the package by default: it only helps on a machine
+    with an NVIDIA card and the CUDA runtime, and it makes the package five times
+    bigger. Build it with -p:WhisperBackends=cpu;noavx;vulkan;openvino;cuda
+
+    On macOS the CoreML backend is the one that matters — the Metal build is a
+    part of the CPU folder — so it is in the default there.
+  -->
+  <PropertyGroup>
+    <WhisperBackends Condition="'$(WhisperBackends)' == '' AND $(WhisperRid.StartsWith('macos'))">cpu;noavx;coreml</WhisperBackends>
+    <WhisperBackends Condition="'$(WhisperBackends)' == ''">cpu;noavx;vulkan;openvino</WhisperBackends>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,4 +74,124 @@
     <PackageReference Include="Whisper.net.AllRuntimes" Version="1.9.1" />
 
   </ItemGroup>
+
+  <!--
+    The libraries that the package needs from the system. The list of
+    Packaging.Targets never reaches the deb (it fills an item called
+    DebDependencies, the task reads DebDependency), so the list is written here.
+
+    The ICU is the one that differs from one release of Ubuntu to the next, so
+    every version that is still in use is listed as an alternative.
+  -->
+  <ItemGroup>
+    <DebDependency Include="libc6" />
+    <DebDependency Include="libgcc-s1" />
+    <DebDependency Include="libstdc++6" />
+    <DebDependency Include="zlib1g" />
+    <DebDependency Include="libssl3" />
+    <DebDependency Include="libgssapi-krb5-2" />
+    <DebDependency Include="libicu78 | libicu76 | libicu74 | libicu72 | libicu70" />
+  </ItemGroup>
+
+  <!--
+    The icon of the application and the entry of the menu. The paths are the ones
+    of the system: the icons of the hicolor theme and the desktop entries.
+
+    The icon is the logo of the sidebar (IconLogo in Styles/Theme.axaml) on the
+    accent colour of the interface; the png files are made from the svg with
+    ImageMagick:
+
+      magick -background none tinypod.svg -resize 48x48 tinypod-48.png
+  -->
+  <ItemGroup>
+    <Content Include="packaging/icons/tinypod.svg">
+      <LinuxPath>/usr/share/icons/hicolor/scalable/apps/tinypod.svg</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-16.png">
+      <LinuxPath>/usr/share/icons/hicolor/16x16/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-24.png">
+      <LinuxPath>/usr/share/icons/hicolor/24x24/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-32.png">
+      <LinuxPath>/usr/share/icons/hicolor/32x32/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-48.png">
+      <LinuxPath>/usr/share/icons/hicolor/48x48/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-64.png">
+      <LinuxPath>/usr/share/icons/hicolor/64x64/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-128.png">
+      <LinuxPath>/usr/share/icons/hicolor/128x128/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-256.png">
+      <LinuxPath>/usr/share/icons/hicolor/256x256/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/icons/tinypod-512.png">
+      <LinuxPath>/usr/share/icons/hicolor/512x512/apps/tinypod.png</LinuxPath>
+      <LinuxFileMode>644</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="packaging/tinypod.desktop">
+      <LinuxPath>/usr/share/applications/tinypod.desktop</LinuxPath>
+      <LinuxFileMode>755</LinuxFileMode>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!--
+    Takes the native libraries of the other platforms and of the backends that
+    are not wanted out of the output. It runs before the paths of the items are
+    given, so the libraries that are left are the ones that are copied.
+  -->
+  <Target Name="FilterWhisperNatives" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <!-- Everything that is not for the platform that is being built. -->
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.TargetPath)').StartsWith('runtimes/')) AND !$([System.String]::Copy('%(None.TargetPath)').Contains('/$(WhisperRid)/'))" />
+
+      <!-- The backends that are not wanted. -->
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.TargetPath)').StartsWith('runtimes/cuda')) AND !$(WhisperBackends.Contains('cuda'))" />
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.TargetPath)').StartsWith('runtimes/vulkan')) AND !$(WhisperBackends.Contains('vulkan'))" />
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.TargetPath)').StartsWith('runtimes/openvino')) AND !$(WhisperBackends.Contains('openvino'))" />
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.TargetPath)').StartsWith('runtimes/noavx')) AND !$(WhisperBackends.Contains('noavx'))" />
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.TargetPath)').StartsWith('runtimes/coreml')) AND !$(WhisperBackends.Contains('coreml'))" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The script that runs after the package is installed: the menu entry and the
+    icons have to be told to the system. The task of the packager takes the
+    *content* of the script, not the path to it.
+  -->
+  <PropertyGroup>
+    <PostInstallScript Condition="'$(PostInstallScript)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/packaging/postinst.sh'))</PostInstallScript>
+  </PropertyGroup>
+
+  <!--
+    The icons and the desktop entry are copied into the publish folder as well —
+    the task of the packager takes them from there — so the folder is taken away
+    again when the package is built. It runs after the package is made, so the
+    files are still there while it is being put together.
+  -->
+  <Target Name="CleanPublishPackaging" AfterTargets="CreateDeb">
+    <RemoveDir Directories="$(PublishDir)packaging" />
+  </Target>
+
 </Project>
