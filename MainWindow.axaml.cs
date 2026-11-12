@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using tinypod.Views;
 
 namespace tinypod;
@@ -24,7 +25,72 @@ public partial class MainWindow : Window
         // from it, while every page brings its own view model.
         DataContext = Application.Current as App;
 
+        // The shortcuts are taken while the key is on its way down to the control
+        // that has the focus, so a button does not swallow the space bar first.
+        AddHandler(InputElement.KeyDownEvent, OnShortcutKey, RoutingStrategies.Tunnel);
+
         Navigate("subscriptions");
+    }
+
+    /// <summary>
+    /// The keyboard of the player bar: the space bar plays and pauses, the arrow keys
+    /// to the left and to the right move the playback.
+    ///
+    /// The keys are the ones of the buttons next to the play button, so they do what
+    /// those buttons do — the same commands are called.
+    /// </summary>
+    private void OnShortcutKey(object? sender, KeyEventArgs e)
+    {
+        // A key that was handled already belongs to a control above the window.
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None || DataContext is not App app)
+        {
+            return;
+        }
+
+        if (IsTyping())
+        {
+            // In a field the user types in, the space is a space and the arrow keys
+            // move the caret.
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Space:
+                app.PlayerViewModel.TogglePlayPauseCommand.Execute(null);
+                break;
+            case Key.Left:
+                app.PlayerViewModel.BackCommand.Execute(null);
+                break;
+            case Key.Right:
+                app.PlayerViewModel.ForwardCommand.Execute(null);
+                break;
+            default:
+                return;
+        }
+
+        // The control that has the focus does not get the key any more: the space
+        // bar of a button would open the button.
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// True when the focus is in a field the user types in: a text box, a combo box
+    /// or a number field.
+    /// </summary>
+    private bool IsTyping()
+    {
+        var focused = FocusManager?.GetFocusedElement() as Visual;
+
+        for (var element = focused; element is not null; element = element.GetVisualParent())
+        {
+            if (element is TextBox or MaskedTextBox or AutoCompleteBox or NumericUpDown or ComboBox)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Switches the content area to the requested page.</summary>

@@ -9,8 +9,9 @@
 <p align="center">
   <video src="ReadMeImages/Kooha-2026-11-11-14-37-57.mp4" width="880" height="500" controls>
 </video>
-
----
+<br>
+播放支持键盘操作，空格键-播放/暂停，左右方向键-快退/进30秒
+</p>
 
 ## 界面功能
 
@@ -74,8 +75,26 @@ dotnet run              # 运行
 
 > **关于 NuGet 源**：`nuget.config` 把包源固定成了华为云镜像，国内拉包快很多。想用官方 nuget.org 或别的镜像，把那个 `<add key="huaweicloud" .../>` 换掉即可。
 
----
 
+| 目标平台 | 发布命令 |
+| --- | --- |
+| ‌Windows x64‌ | dotnet publish -c Release -r win-x64 --self-contained true |
+| ‌macOS Intel‌ | dotnet publish -c Release -r osx-x64 --self-contained true |
+| ‌macOS Apple Silicon‌ | dotnet publish -c Release -r osx-arm64 --self-contained true |
+| ‌Linux x64‌ | dotnet publish -c Release -r linux-x64 --self-contained true |
+| ‌Linux ARM64‌ | dotnet publish -c Release -r linux-arm64 --self-contained true |
+
+---
+## 打包为deb （dotnet-deb）
+```
+dotnet tool install --global dotnet-deb
+dotnet deb install
+
+-- export DOTNET_ROLL_FORWARD=Major
+dotnet deb -c Release -r linux-x64
+```
+
+---
 ## 数据存储路径
 
 | 数据类型 | Windows | Linux / macOS |
