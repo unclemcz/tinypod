@@ -1,0 +1,133 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:tinypod.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="740"
+             x:Class="tinypod.Views.BatchPage"
+             x:DataType="vm:BatchViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+        <!-- ============================ Header ============================ -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,20,24,12">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="{DynamicResource L.Batch.Title}" Classes="pageTitle"/>
+                <TextBlock Text="{DynamicResource L.Batch.Subtitle}" Classes="meta"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="ghost" Content="{DynamicResource L.Batch.TranscribeAll}"
+                        Command="{Binding TranscribeCommand}" IsEnabled="{Binding !IsBusy}"/>
+                <Button Classes="ghost" Content="{DynamicResource L.Batch.TranslateAll}"
+                        Command="{Binding TranslateCommand}" IsEnabled="{Binding !IsBusy}"/>
+                <Button Classes="ghost" Content="{DynamicResource L.Common.Cancel}"
+                        Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============================ Toolbar ============================ -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="24,0,24,10">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBox Width="230" PlaceholderText="{DynamicResource L.Batch.Search}"
+                         Text="{Binding Search, Mode=TwoWay}"/>
+                <ToggleButton Classes="chip" Content="{DynamicResource L.Common.All}"
+                              IsChecked="{Binding IsAllFilter, Mode=TwoWay}"/>
+                <ToggleButton Classes="chip" Content="{DynamicResource L.Common.Downloaded}"
+                              IsChecked="{Binding IsDownloadedFilter, Mode=TwoWay}"/>
+                <ToggleButton Classes="chip" Content="{DynamicResource L.Status.NotDownloaded}"
+                              IsChecked="{Binding IsNotDownloadedFilter, Mode=TwoWay}"/>
+                <ToggleButton Classes="chip" Content="{DynamicResource L.Common.Transcribed}"
+                              IsChecked="{Binding IsTranscribedFilter, Mode=TwoWay}"/>
+                <ToggleButton Classes="chip" Content="{DynamicResource L.Status.NotTranscribed}"
+                              IsChecked="{Binding IsNotTranscribedFilter, Mode=TwoWay}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="{Binding SelectedCountText}" Classes="meta" VerticalAlignment="Center"/>
+                <Button Classes="subtle" Content="{DynamicResource L.Batch.SelectAll}"
+                        Command="{Binding SelectAllCommand}" IsEnabled="{Binding !IsBusy}"/>
+                <Button Classes="subtle" Content="{DynamicResource L.Batch.SelectNone}"
+                        Command="{Binding SelectNoneCommand}" IsEnabled="{Binding !IsBusy}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============================ Progress ============================ -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="24,0,24,10" IsVisible="{Binding IsBusy}">
+            <Grid Grid.Column="0" Height="4" VerticalAlignment="Center"
+                  SizeChanged="OnProgressTrackSizeChanged">
+                <Border CornerRadius="2" Background="{DynamicResource TrackBrush}"/>
+                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}"
+                        HorizontalAlignment="Left" Width="{Binding ProgressWidth}"/>
+            </Grid>
+            <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="meta"
+                       Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- ============================ List ============================ -->
+        <Grid Grid.Row="3" RowDefinitions="Auto,*" Margin="24,0,24,16">
+
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,120,80,150,130" Margin="12,0,12,6">
+                <TextBlock Grid.Column="1" Text="{DynamicResource L.Common.Episode}" Classes="columnHeader"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource L.Common.Podcast}" Classes="columnHeader"/>
+                <TextBlock Grid.Column="3" Text="{DynamicResource L.Common.Duration}" Classes="columnHeader"/>
+                <TextBlock Grid.Column="4" Text="{DynamicResource L.Batch.Status}" Classes="columnHeader"/>
+                <TextBlock Grid.Column="5" Text="{DynamicResource L.Batch.Progress}" Classes="columnHeader"/>
+            </Grid>
+
+            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Filtered}" Margin="4">
+
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BatchEpisodeViewModel">
+                                <Border Classes="row" Padding="10,9" Margin="0,0,0,2">
+                                    <Grid ColumnDefinitions="Auto,*,120,80,150,130,64" VerticalAlignment="Center">
+
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}"
+                                                  VerticalAlignment="Center" Margin="0,0,12,0"/>
+
+                                        <TextBlock Grid.Column="1" Text="{Binding Title}" Classes="itemTitle"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+
+                                        <TextBlock Grid.Column="2" Text="{Binding PodcastTitle}" Classes="muted"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                   Margin="10,0"/>
+
+                                        <TextBlock Grid.Column="3" Text="{Binding DurationText}" Classes="meta"
+                                                   VerticalAlignment="Center"/>
+
+                                        <Border Grid.Column="4" Classes="pill" Margin="0,0,12,0" VerticalAlignment="Center"
+                                                Classes.success="{Binding IsStatusSuccess}"
+                                                Classes.warning="{Binding IsStatusWarning}"
+                                                Classes.danger="{Binding IsStatusDanger}">
+                                            <TextBlock Text="{Binding StatusText}" Classes="pill"/>
+                                        </Border>
+
+                                        <!-- The bar is drawn by hand: the Fluent progress
+                                             bar does not keep the width of its track. -->
+                                        <Grid Grid.Column="5" ColumnDefinitions="120,Auto" VerticalAlignment="Center">
+                                            <Border Grid.Column="0" Width="120" Height="4" CornerRadius="2"
+                                                    Background="{DynamicResource TrackBrush}"/>
+                                            <Border Grid.Column="0" Width="{Binding ProgressWidth}" Height="4"
+                                                    CornerRadius="2" Background="{DynamicResource AccentBrush}"
+                                                    HorizontalAlignment="Left"/>
+                                        </Grid>
+
+                                        <!-- The work of this episode alone. An episode
+                                             that is not transcribed cannot be
+                                             translated, so the button offers the
+                                             transcription then. -->
+                                        <Button Grid.Column="6" Classes="subtle" Margin="10,0,0,0"
+                                                Content="{Binding ActionText}"
+                                                Command="{Binding ActCommand}"
+                                                IsEnabled="{Binding CanAct}"
+                                                VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

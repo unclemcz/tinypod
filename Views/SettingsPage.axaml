@@ -1,0 +1,375 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:tinypod.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="740"
+             x:Class="tinypod.Views.SettingsPage"
+             x:DataType="vm:SettingsViewModel">
+
+    <Grid RowDefinitions="Auto,*">
+
+        <!-- ============================ Header ============================ -->
+        <StackPanel Grid.Row="0" Margin="24,20,24,14" Spacing="3">
+            <TextBlock Text="{DynamicResource L.Nav.Settings}" Classes="pageTitle"/>
+            <TextBlock Text="{DynamicResource L.Settings.Subtitle}" Classes="meta"/>
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="186,*">
+
+            <!-- ====================== Category nav ====================== -->
+            <!-- The nav is a group: only the category that is on top of the form is
+                 marked, and picking one scrolls the form to it. The text of a marked
+                 item carries the navLabel class, so it takes the colour of the
+                 marked items of the sidebar. -->
+            <StackPanel Grid.Column="0" Margin="14,0,6,16" Spacing="2">
+                <ToggleButton Name="NavGeneral" Classes="nav" Tag="general" IsChecked="True"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.General}"/>
+                </ToggleButton>
+                <ToggleButton Name="NavNetwork" Classes="nav" Tag="network"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Network}"/>
+                </ToggleButton>
+                <ToggleButton Name="NavDownloads" Classes="nav" Tag="downloads"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Downloads}"/>
+                </ToggleButton>
+                <ToggleButton Name="NavTranscription" Classes="nav" Tag="transcription"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Transcription}"/>
+                </ToggleButton>
+                <ToggleButton Name="NavTranslation" Classes="nav" Tag="translation"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Translation}"/>
+                </ToggleButton>
+                <ToggleButton Name="NavStorage" Classes="nav" Tag="storage"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Storage}"/>
+                </ToggleButton>
+                <ToggleButton Name="NavAbout" Classes="nav" Tag="about"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.About}"/>
+                </ToggleButton>
+            </StackPanel>
+
+            <!-- ====================== Forms ====================== -->
+            <ScrollViewer Name="SettingsScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="0,0,20,16">
+                <StackPanel Name="SettingsContent" Margin="0,0,4,0" Spacing="14">
+
+                    <!-- ================ 常规 ================ -->
+                    <Border Classes="card" Padding="18,16" Name="GeneralCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{DynamicResource L.Settings.General}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.GeneralHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" >
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Settings.Theme}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <ComboBox Name="ThemeSelector" Grid.Row="0" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Left" Width="180"
+                                          SelectionChanged="OnThemeChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Theme.FollowSystem}" Tag="System"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Theme.Light}" Tag="Light"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Theme.Dark}" Tag="Dark"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Settings.Language}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <ComboBox Name="LanguageSelector" Grid.Row="1" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Left" Width="180" Margin="0,10,0,0"
+                                          SelectionChanged="OnLanguageChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Language.SimplifiedChinese}" Tag="SimplifiedChinese"/>
+                                    <ComboBoxItem Content="English" Tag="English"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Settings.CheckUpdates}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <ToggleButton Theme="{StaticResource AppSwitch}" Grid.Row="2" Grid.Column="1" IsChecked="True" Margin="0,10,0,0"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ================ 网络 ================ -->
+                    <Border Classes="card" Padding="18,16" Name="NetworkCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{DynamicResource L.Settings.Network}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.NetworkHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Proxy.Mode}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <ComboBox Name="ProxySelector" Grid.Row="0" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Left" Width="180"
+                                          SelectionChanged="OnProxyModeChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Proxy.None}" Tag="None"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Proxy.System}" Tag="System"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Proxy.Custom}" Tag="Custom"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Proxy.Host}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <TextBox Name="ProxyHostBox" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" Width="180" HorizontalAlignment="Left"
+                                         KeyDown="OnProxyKeyDown" LostFocus="OnProxyLostFocus"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Proxy.Port}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <NumericUpDown Name="ProxyPortBox" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0"
+                                              Minimum="1" Maximum="65535" Increment="1" FormatString="0"
+                                              Width="120" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                              ValueChanged="OnProxyPortChanged"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ================ 下载 ================ -->
+                    <Border Classes="card" Padding="18,16" Name="DownloadsCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{DynamicResource L.Settings.Downloads}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.DownloadsHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Downloads.Directory}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto">
+                                    <TextBox Name="DownloadDirectoryBox" Grid.Column="0" KeyDown="OnDownloadDirectoryKeyDown"/>
+                                    <Button Grid.Column="1" Classes="ghost" Content="{DynamicResource L.Common.Browse}" Margin="8,0,0,0"
+                                            Click="OnBrowseDownloadDirectory"/>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ================ 语音转写（Whisper） ================ -->
+                    <Border Classes="card" Padding="18,16" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Name="TranscriptionCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{DynamicResource L.Settings.Transcription}" Classes="sectionTitle"/>
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource L.Settings.TranscriptionHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Transcription.Engine}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <ComboBox Name="EngineSelector" Grid.Row="0" Grid.Column="1"
+                                          SelectedIndex="{Binding TranscriptionEngineIndex, Mode=TwoWay}"
+                                          HorizontalAlignment="Left" Width="230"
+                                          SelectionChanged="OnTranscriptionEngineChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Transcription.EngineLocal}"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Transcription.Model}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,Auto,*" Margin="0,10,0,0">
+                                    <ComboBox Name="WhisperModelSelector" Grid.Column="0"
+                                              SelectedIndex="{Binding WhisperModelIndex, Mode=TwoWay}"
+                                              Width="150" SelectionChanged="OnWhisperModelChanged"
+                                              IsEnabled="{Binding IsLocalEngine}">
+                                        <ComboBoxItem Content="tiny"/>
+                                        <ComboBoxItem Content="tiny.en"/>
+                                        <ComboBoxItem Content="base"/>
+                                        <ComboBoxItem Content="base.en"/>
+                                        <ComboBoxItem Content="small"/>
+                                        <ComboBoxItem Content="small.en"/>
+                                        <ComboBoxItem Content="medium"/>
+                                        <ComboBoxItem Content="medium.en"/>
+                                        <ComboBoxItem Content="turbo"/>
+                                    </ComboBox>
+                                    <Border Grid.Column="1" Classes="pill" Margin="10,0,0,0" VerticalAlignment="Center"
+                                            Classes.success="{Binding IsModelDownloaded}"
+                                            Classes.warning="{Binding !IsModelDownloaded}">
+                                        <TextBlock Text="{Binding ModelStateText}" Classes="pill"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="2" Text="{Binding ModelSizeText}" Classes="meta"
+                                               Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <!-- The progress of the model download, the way the episode
+                                     list shows the progress of an episode. -->
+                                <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,10,0,0"
+                                      IsVisible="{Binding IsDownloadingModel}">
+                                    <StackPanel Grid.Column="0" Spacing="5">
+                                        <TextBlock Text="{Binding ModelProgressText}" Classes="meta"/>
+                                        <Grid Name="ModelProgressTrack" Height="4" SizeChanged="OnModelProgressTrackSizeChanged">
+                                            <Border CornerRadius="2" Background="{DynamicResource TrackBrush}"/>
+                                            <Border CornerRadius="2" Background="{DynamicResource AccentBrush}"
+                                                    HorizontalAlignment="Left" Width="{Binding ModelProgressWidth}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="subtle" Margin="10,0,0,0" VerticalAlignment="Center"
+                                            Content="{DynamicResource L.Subs.CancelDownload}"
+                                            Command="{Binding CancelModelDownloadProgressCommand}"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource L.Transcription.AudioLanguage}" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <ComboBox Grid.Row="3" Grid.Column="1"
+                                          SelectedIndex="{Binding AudioLanguageIndex, Mode=TwoWay}"
+                                          HorizontalAlignment="Left" Width="230" Margin="0,10,0,0">
+                                    <ComboBoxItem Content="{DynamicResource L.Common.AutoDetect}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Language.English}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Language.Chinese}"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource L.Transcription.ModelFolder}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                    <TextBox Name="ModelFolderBox" Grid.Column="0" KeyDown="OnModelFolderKeyDown"/>
+                                    <Button Grid.Column="1" Classes="ghost" Content="{DynamicResource L.Transcription.ManageModels}" Margin="8,0,0,0"/>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ================ 翻译 ================ -->
+                    <Border Classes="card" Padding="18,16" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Name="TranslationCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{DynamicResource L.Settings.Translation}" Classes="sectionTitle"/>
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource L.Settings.TranslationHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Translation.Service}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <ComboBox Name="TranslationServiceSelector" Grid.Row="0" Grid.Column="1"
+                                          SelectedIndex="{Binding TranslationServiceIndex, Mode=TwoWay}"
+                                          HorizontalAlignment="Left" Width="230"
+                                          SelectionChanged="OnTranslationServiceChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Translation.DeepSeek}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Translation.OpenAiCompatible}"/>
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Translation.Endpoint}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <TextBox Name="TranslationEndpointBox" Grid.Row="1" Grid.Column="1"
+                                         Text="{Binding TranslationEndpoint, Mode=TwoWay}"
+                                         Margin="0,10,0,0"
+                                         KeyDown="OnTranslationKeyDown" LostFocus="OnTranslationLostFocus"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Translation.Model}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <TextBox Name="TranslationModelBox" Grid.Row="2" Grid.Column="1"
+                                         Text="{Binding TranslationModel, Mode=TwoWay}"
+                                         Margin="0,10,0,0"
+                                         KeyDown="OnTranslationKeyDown" LostFocus="OnTranslationLostFocus"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource L.Translation.ApiKey}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                    <TextBox Name="TranslationApiKeyBox" Grid.Column="0"
+                                             Text="{Binding TranslationApiKey, Mode=TwoWay}" PasswordChar="•"
+                                             KeyDown="OnTranslationKeyDown" LostFocus="OnTranslationLostFocus"/>
+                                    <Button Grid.Column="1" Classes="ghost" Content="{DynamicResource L.Common.Validate}" Margin="8,0,0,0"
+                                            Command="{Binding ValidateTranslationCommand}"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource L.Translation.TargetLanguage}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <ComboBox Name="TranslationLanguageSelector" Grid.Row="4" Grid.Column="1"
+                                          SelectedIndex="{Binding TranslationTargetLanguageIndex, Mode=TwoWay}"
+                                          HorizontalAlignment="Left" Width="230" Margin="0,10,0,0"
+                                          SelectionChanged="OnTranslationLanguageChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Language.SimplifiedChinese}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Language.English}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Language.Japanese}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Language.Korean}"/>
+                                </ComboBox>
+
+                                <!-- How many requests may be on their way to the API at
+                                     the same time. The field shows the number that is
+                                     in use; a number outside of the range falls back
+                                     to the nearest one that is in it. -->
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="{DynamicResource L.Translation.Concurrency}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="Auto,*" Margin="0,10,0,0">
+                                    <NumericUpDown Name="TranslationConcurrencyBox" Grid.Column="0"
+                                                  Minimum="1" Maximum="100" Increment="1" FormatString="0"
+                                                  Width="120" VerticalAlignment="Center"
+                                                  Value="{Binding TranslationConcurrency, Mode=TwoWay}"
+                                                  ValueChanged="OnTranslationConcurrencyChanged"/>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Translation.ConcurrencyHint}"
+                                               Classes="faint" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ================ 存储 ================ -->
+                    <Border Classes="card" Padding="18,16" Name="StorageCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{DynamicResource L.Settings.Storage}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.StorageHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Storage.Audio}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="{Binding AudioUsageText}" Classes="muted" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Classes="subtle" Content="{DynamicResource L.Common.CleanUp}"
+                                            Command="{Binding CleanUpCommand}" IsEnabled="{Binding HasAudioToClean}"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Storage.Transcripts}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                    <TextBlock Grid.Column="0" Text="{Binding TranscriptUsageText}" Classes="muted" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Storage.Kept}" Classes="faint" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Storage.Total}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding TotalUsageText}" Classes="muted" Margin="0,10,0,0" VerticalAlignment="Center"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ================ 关于 ================ -->
+                    <Border Classes="card" Padding="18,16" Name="AboutCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{DynamicResource L.Settings.About}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.AboutHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.About.Version}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="0.1.0 preview" Classes="muted"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.About.License}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                                    <TextBlock Text="MIT License" Classes="muted"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ============================ Dialogs ============================ -->
+        <Border Grid.Row="0" Grid.RowSpan="2" IsVisible="{Binding IsDialogOpen}" Background="#99000000">
+            <Border Classes="card" Width="460" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="pill"
+                                Classes.success="{Binding ValidationSucceeded}"
+                                Classes.danger="{Binding ValidationFailed}"
+                                IsVisible="{Binding IsTranslationResult}">
+                            <TextBlock Text="{Binding ResultPillText}" Classes="pill"/>
+                        </Border>
+                        <TextBlock Text="{Binding DialogTitle}" Classes="sectionTitle"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding DialogMessage}" Classes="muted" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Classes="ghost" Content="{DynamicResource L.Common.Cancel}"
+                                Command="{Binding CancelModelDownloadCommand}"
+                                IsVisible="{Binding IsModelDownloadConfirm}"/>
+                        <Button Classes="primary" Content="{DynamicResource L.Common.Download}"
+                                Command="{Binding ConfirmModelDownloadCommand}"
+                                IsVisible="{Binding IsModelDownloadConfirm}"/>
+                        <Button Classes="ghost" Content="{DynamicResource L.Common.Cancel}"
+                                Command="{Binding CancelCleanUpCommand}"
+                                IsVisible="{Binding IsCleanUpConfirm}"/>
+                        <Button Classes="primary" Content="{DynamicResource L.Common.CleanUp}"
+                                Command="{Binding ConfirmCleanUpCommand}"
+                                IsVisible="{Binding IsCleanUpConfirm}"/>
+                        <Button Classes="primary" Content="{DynamicResource L.Common.Close}"
+                                Command="{Binding CloseDialogCommand}"
+                                IsEnabled="{Binding !IsValidating}"
+                                IsVisible="{Binding IsPlainDialog}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,723 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System.Globalization;
+using tinypod.Services;
+
+namespace tinypod.ViewModels;
+
+/// <summary>Which overlay dialog of the settings page is open.</summary>
+public enum SettingsDialog
+{
+    None,
+    TranslationResult,
+    ModelDownloadConfirm,
+    ModelDownloadFinished,
+    ModelDownloadFailed,
+    CleanUpConfirm,
+    CleanUpDone,
+}
+
+/// <summary>Drives the settings page.</summary>
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private readonly TranslationClient _translation;
+    private readonly WhisperModelService _models;
+    private readonly SubscriptionService _subscriptions;
+    private readonly StorageService _storage;
+    private CancellationTokenSource _cancellation = new();
+    private CancellationTokenSource _modelCancellation = new();
+
+    /// <summary>
+    /// What the API answered, kept as it is: the text of the dialog is built from it,
+    /// so it can be built again when the language changes.
+    /// </summary>
+    private bool? _outcome;
+
+    /// <summary>The reply of the API, or the reason it did not answer.</summary>
+    private string _detail = string.Empty;
+
+    /// <summary>The width of the progress bar of the model download, in pixels.</summary>
+    private double _progressTrackWidth;
+
+    /// <summary>The model the download is about, or was asked about.</summary>
+    private WhisperModelInfo? _pendingModel;
+
+    /// <summary>What the app has on the disk.</summary>
+    private StorageUsage _usage = new(0, 0, 0, 0);
+
+    public SettingsViewModel(
+        TranslationClient translation,
+        WhisperModelService models,
+        SubscriptionService subscriptions,
+        StorageService storage)
+    {
+        _translation = translation;
+        _models = models;
+        _subscriptions = subscriptions;
+        _storage = storage;
+
+        LocalizationService.LanguageChanged += OnLanguageChanged;
+    }
+
+    // ----------------------------------------------------------- translation
+
+    /// <summary>The translation service in use; the index of the picker.</summary>
+    [ObservableProperty]
+    private int _translationServiceIndex;
+
+    /// <summary>The address of the translation API.</summary>
+    [ObservableProperty]
+    private string _translationEndpoint = string.Empty;
+
+    /// <summary>The model the translation API is asked for.</summary>
+    [ObservableProperty]
+    private string _translationModel = string.Empty;
+
+    /// <summary>The key sent to the translation API.</summary>
+    [ObservableProperty]
+    private string _translationApiKey = string.Empty;
+
+    /// <summary>The language the transcript is translated into; the index of the picker.</summary>
+    [ObservableProperty]
+    private int _translationTargetLanguageIndex;
+
+    /// <summary>
+    /// How many requests to the translation API may be on their way at the same time.
+    /// </summary>
+    [ObservableProperty]
+    private int _translationConcurrency = SettingsService.DefaultTranslationConcurrency;
+
+    // ---------------------------------------------------------- transcription
+
+    /// <summary>The engine the transcription runs on; the index of the picker.</summary>
+    [ObservableProperty]
+    private int _transcriptionEngineIndex;
+
+    /// <summary>The Whisper model in use; the index of the picker.</summary>
+    [ObservableProperty]
+    private int _whisperModelIndex;
+
+    /// <summary>The language of the audio; the index of the picker.</summary>
+    [ObservableProperty]
+    private int _audioLanguageIndex;
+
+    /// <summary>True when the model of the picker is on disk.</summary>
+    [ObservableProperty]
+    private bool _isModelDownloaded;
+
+    /// <summary>True while the model is being downloaded.</summary>
+    [ObservableProperty]
+    private bool _isDownloadingModel;
+
+    /// <summary>
+    /// The share of the download that is done, between 0 and 1. A negative number means
+    /// the server did not say how long the file is.
+    /// </summary>
+    [ObservableProperty]
+    private double _modelProgress;
+
+    // --------------------------------------------------------------- dialog
+
+    /// <summary>Which dialog is open.</summary>
+    [ObservableProperty]
+    private SettingsDialog _dialog = SettingsDialog.None;
+
+    /// <summary>True while the API is being asked.</summary>
+    [ObservableProperty]
+    private bool _isValidating;
+
+    /// <summary>True when the API answered as it should.</summary>
+    [ObservableProperty]
+    private bool _validationSucceeded;
+
+    /// <summary>The headline of the dialog.</summary>
+    [ObservableProperty]
+    private string _dialogTitle = string.Empty;
+
+    /// <summary>The detail of the dialog.</summary>
+    [ObservableProperty]
+    private string _dialogMessage = string.Empty;
+
+    // -------------------------------------------------------------- derived
+
+    /// <summary>True when the API answered with an error.</summary>
+    public bool ValidationFailed => !IsValidating && !ValidationSucceeded;
+
+    /// <summary>The word on the pill of the dialog.</summary>
+    public string ResultPillText => IsValidating
+        ? LocalizationService.Translate("L.Translation.ValidatingPill")
+        : ValidationSucceeded
+            ? LocalizationService.Translate("L.Translation.Success")
+            : LocalizationService.Translate("L.Translation.Failed");
+
+    /// <summary>True when the transcription runs on this machine.</summary>
+    public bool IsLocalEngine => TranscriptionEngineIndex == 0;
+
+    /// <summary>"已下载" or "未下载" — whether the model of the picker is on disk.</summary>
+    public string ModelStateText => IsModelDownloaded
+        ? LocalizationService.Translate("L.Common.Downloaded")
+        : LocalizationService.Translate("L.Status.NotDownloaded");
+
+    /// <summary>"约 75 MB" — how large the model of the picker is.</summary>
+    public string ModelSizeText => LocalizationService.Format(
+        "L.Transcription.ModelSize",
+        EpisodeDownloadService.FormatSize(ModelAt(WhisperModelIndex).Size));
+
+    /// <summary>The percentage of the download that is done.</summary>
+    public string ModelProgressText => ModelProgress < 0
+        ? LocalizationService.Translate("L.Transcription.DownloadingModelUnknown")
+        : LocalizationService.Format("L.Transcription.DownloadingModel", (int)(ModelProgress * 100));
+
+    /// <summary>The width of the filled part of the progress bar, in pixels.</summary>
+    public double ModelProgressWidth =>
+        Math.Max(0, _progressTrackWidth * Math.Clamp(ModelProgress, 0, 1));
+
+    // --------------------------------------------------------------- storage
+
+    /// <summary>True while the audio is being cleaned away.</summary>
+    [ObservableProperty]
+    private bool _isCleaning;
+
+    /// <summary>The audio on the disk: "2.4 GB · 86 个文件".</summary>
+    public string AudioUsageText => LocalizationService.Format(
+        "L.Storage.AudioDetail", FormatSize(_usage.AudioBytes), _usage.AudioFiles);
+
+    /// <summary>The transcripts on the disk: "48 MB · 12 集".</summary>
+    public string TranscriptUsageText => LocalizationService.Format(
+        "L.Storage.TranscriptsDetail", FormatSize(_usage.TranscriptBytes), _usage.TranscriptFiles);
+
+    /// <summary>The audio and the transcripts together: "2.4 GB".</summary>
+    public string TotalUsageText => FormatSize(_usage.TotalBytes);
+
+    /// <summary>True when there is audio that can be cleaned away.</summary>
+    public bool HasAudioToClean => _usage.AudioFiles > 0 && !IsCleaning;
+
+    /// <summary>True when a dialog is open.</summary>
+    public bool IsDialogOpen => Dialog != SettingsDialog.None;
+
+    /// <summary>True when the dialog shows the outcome of the translation check.</summary>
+    public bool IsTranslationResult => Dialog == SettingsDialog.TranslationResult;
+
+    /// <summary>True when the dialog asks whether the model should be downloaded.</summary>
+    public bool IsModelDownloadConfirm => Dialog == SettingsDialog.ModelDownloadConfirm;
+
+    /// <summary>True when the dialog asks whether the audio should be deleted.</summary>
+    public bool IsCleanUpConfirm => Dialog == SettingsDialog.CleanUpConfirm;
+
+    /// <summary>True when the dialog is only closed and not answered.</summary>
+    public bool IsPlainDialog => !IsModelDownloadConfirm && !IsCleanUpConfirm;
+
+    // ------------------------------------------------------- property hooks
+
+    partial void OnIsValidatingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ResultPillText));
+        OnPropertyChanged(nameof(ValidationFailed));
+    }
+
+    partial void OnDialogChanged(SettingsDialog value)
+    {
+        OnPropertyChanged(nameof(IsDialogOpen));
+        OnPropertyChanged(nameof(IsTranslationResult));
+        OnPropertyChanged(nameof(IsModelDownloadConfirm));
+        OnPropertyChanged(nameof(IsCleanUpConfirm));
+        OnPropertyChanged(nameof(IsPlainDialog));
+    }
+
+    partial void OnValidationSucceededChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ResultPillText));
+        OnPropertyChanged(nameof(ValidationFailed));
+    }
+
+    partial void OnTranscriptionEngineIndexChanged(int value) =>
+        OnPropertyChanged(nameof(IsLocalEngine));
+
+    partial void OnWhisperModelIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(ModelSizeText));
+        OnPropertyChanged(nameof(ModelProgressWidth));
+    }
+
+    partial void OnIsModelDownloadedChanged(bool value) => OnPropertyChanged(nameof(ModelStateText));
+
+    partial void OnModelProgressChanged(double value)
+    {
+        OnPropertyChanged(nameof(ModelProgressText));
+        OnPropertyChanged(nameof(ModelProgressWidth));
+    }
+
+    partial void OnIsCleaningChanged(bool value) => OnPropertyChanged(nameof(HasAudioToClean));
+
+    // ------------------------------------------------------------ translation
+
+    /// <summary>Reads the stored settings into the page.</summary>
+    public void Initialise()
+    {
+        TranslationServiceIndex = IndexOfService(SettingsService.TranslationProvider);
+        TranslationEndpoint = SettingsService.TranslationEndpoint;
+        TranslationModel = SettingsService.TranslationModel;
+        TranslationApiKey = SettingsService.TranslationApiKey;
+        TranslationTargetLanguageIndex = IndexOfLanguage(SettingsService.TranslationTargetLanguage);
+        TranslationConcurrency = SettingsService.TranslationConcurrency;
+
+        TranscriptionEngineIndex = SettingsService.TranscriptionEngine == WhisperEngine.OpenAi ? 1 : 0;
+        WhisperModelIndex = IndexOfModel(SettingsService.WhisperModel);
+        AudioLanguageIndex = 0;
+
+        IsModelDownloaded = _models.IsDownloaded(ModelAt(WhisperModelIndex));
+    }
+
+    /// <summary>Stores the translation settings that are on the page.</summary>
+    public void ApplyTranslationSettings()
+    {
+        SettingsService.SetTranslation(
+            ServiceAt(TranslationServiceIndex),
+            TranslationEndpoint,
+            TranslationModel,
+            TranslationApiKey,
+            LanguageAt(TranslationTargetLanguageIndex));
+    }
+
+    /// <summary>
+    /// Stores how many requests may be on their way to the API at the same time. The
+    /// number is the one the field shows, not the one of the view model: the field
+    /// reports its change before the binding has put it into the view model.
+    ///
+    /// A number outside of what is allowed falls back to the nearest one that is, and
+    /// the field shows it.
+    /// </summary>
+    public void ApplyTranslationConcurrency(decimal? number)
+    {
+        if (number is not { } value)
+        {
+            // The field is empty: nothing is stored, and the setting in use stays.
+            return;
+        }
+
+        var allowed = Math.Clamp(
+            (int)value,
+            SettingsService.MinTranslationConcurrency,
+            SettingsService.MaxTranslationConcurrency);
+
+        if (allowed != TranslationConcurrency)
+        {
+            TranslationConcurrency = allowed;
+        }
+
+        SettingsService.SetTranslationConcurrency(allowed);
+    }
+
+    /// <summary>
+    /// Fills in the endpoint and the model of the service that was picked: they are the
+    /// ones that service is known for. Both can be changed afterwards.
+    /// </summary>
+    public void ApplyServicePreset()
+    {
+        var preset = TranslationPresets.All[Math.Clamp(TranslationServiceIndex, 0, TranslationPresets.All.Count - 1)];
+
+        TranslationEndpoint = preset.Endpoint;
+        TranslationModel = preset.Model;
+
+        ApplyTranslationSettings();
+    }
+
+    // ---------------------------------------------------------- transcription
+
+    /// <summary>Stores the engine the transcription runs on.</summary>
+    public void ApplyTranscriptionEngine()
+    {
+        SettingsService.SetTranscriptionEngine(
+            TranscriptionEngineIndex == 0 ? WhisperEngine.Local : WhisperEngine.OpenAi);
+    }
+
+    /// <summary>
+    /// Takes the model that was picked. The model is remembered, and when it is not on
+    /// disk the app asks whether it should be downloaded.
+    /// </summary>
+    public void SelectWhisperModel(int index)
+    {
+        WhisperModelIndex = index;
+
+        var model = ModelAt(index);
+        SettingsService.SetWhisperModel(model.Name);
+
+        IsModelDownloaded = _models.IsDownloaded(model);
+        ModelProgress = 0;
+
+        if (IsModelDownloaded || !IsLocalEngine)
+        {
+            return;
+        }
+
+        // The model is not on disk: ask whether it should be downloaded.
+        _pendingModel = model;
+
+        DialogTitle = LocalizationService.Translate("L.Transcription.ModelConfirmTitle");
+        DialogMessage = LocalizationService.Format(
+            "L.Transcription.ModelConfirmMessage",
+            model.Name,
+            EpisodeDownloadService.FormatSize(model.Size));
+
+        Dialog = SettingsDialog.ModelDownloadConfirm;
+    }
+
+    /// <summary>Remembers how wide the progress bar is, so the fill can be sized in pixels.</summary>
+    public void SetProgressTrackWidth(double width)
+    {
+        _progressTrackWidth = Math.Max(0, width);
+        OnPropertyChanged(nameof(ModelProgressWidth));
+    }
+
+    // -------------------------------------------------------------- validate
+
+    /// <summary>
+    /// Asks the API whether the settings work. The outcome is shown in a dialog: what
+    /// the API answered when it works, why it did not answer when it does not.
+    /// </summary>
+    [RelayCommand]
+    private async Task ValidateTranslationAsync()
+    {
+        ApplyTranslationSettings();
+
+        var endpoint = TranslationEndpoint.Trim();
+        var model = TranslationModel.Trim();
+        var key = TranslationApiKey.Trim();
+
+        if (endpoint.Length == 0 || model.Length == 0 || key.Length == 0)
+        {
+            ShowResult(false, LocalizationService.Translate("L.Translation.MissingConfig"));
+            return;
+        }
+
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            ShowResult(false, LocalizationService.Translate("L.Translation.BadEndpoint"));
+            return;
+        }
+
+        IsValidating = true;
+        _outcome = null;
+        _detail = string.Empty;
+        ValidationSucceeded = false;
+        DialogTitle = LocalizationService.Translate("L.Translation.ResultTitle");
+        DialogMessage = LocalizationService.Translate("L.Translation.ValidatingHint");
+        Dialog = SettingsDialog.TranslationResult;
+
+        try
+        {
+            var answer = await _translation.CheckAsync(endpoint, key, model, _cancellation.Token);
+            ShowResult(answer.Succeeded, answer.Succeeded ? answer.Text : answer.Error);
+        }
+        catch (OperationCanceledException) when (!_cancellation.IsCancellationRequested)
+        {
+            // The request timed out rather than being cancelled.
+            ShowResult(false, LocalizationService.Translate("L.Translation.Timeout"));
+        }
+        catch (OperationCanceledException)
+        {
+            ShowResult(false, LocalizationService.Translate("L.Translation.Cancelled"));
+        }
+        catch (HttpRequestException ex)
+        {
+            ShowResult(false, ex.Message);
+        }
+        catch (UriFormatException)
+        {
+            ShowResult(false, LocalizationService.Translate("L.Translation.BadEndpoint"));
+        }
+        finally
+        {
+            IsValidating = false;
+        }
+    }
+
+    // ------------------------------------------------------------ model files
+
+    /// <summary>Downloads the model the dialog is about.</summary>
+    [RelayCommand]
+    private async Task ConfirmModelDownloadAsync()
+    {
+        if (_pendingModel is not { } model)
+        {
+            Dialog = SettingsDialog.None;
+            return;
+        }
+
+        Dialog = SettingsDialog.None;
+
+        await DownloadModelAsync(model);
+    }
+
+    /// <summary>Leaves the model alone.</summary>
+    [RelayCommand]
+    private void CancelModelDownload()
+    {
+        _pendingModel = null;
+        Dialog = SettingsDialog.None;
+    }
+
+    /// <summary>Stops the download that is running.</summary>
+    [RelayCommand]
+    private void CancelModelDownloadProgress() => _modelCancellation.Cancel();
+
+    /// <summary>Closes the dialog.</summary>
+    [RelayCommand]
+    private void CloseDialog() => Dialog = SettingsDialog.None;
+
+    /// <summary>Downloads the model and reports the progress.</summary>
+    private async Task DownloadModelAsync(WhisperModelInfo model)
+    {
+        IsDownloadingModel = true;
+        ModelProgress = 0;
+
+        _modelCancellation = new CancellationTokenSource();
+
+        try
+        {
+            // Created on the UI thread, so the progress is reported back onto it.
+            var progress = new Progress<double>(value => ModelProgress = value);
+
+            await _models.DownloadAsync(model, progress, _modelCancellation.Token);
+
+            IsModelDownloaded = true;
+            ModelProgress = 1;
+
+            DialogTitle = LocalizationService.Translate("L.Transcription.ModelDownloadedTitle");
+            DialogMessage = LocalizationService.Format("L.Transcription.ModelDownloadedMessage", model.Name);
+            Dialog = SettingsDialog.ModelDownloadFinished;
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled download is not a failure: the model is simply not there.
+            IsModelDownloaded = _models.IsDownloaded(model);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or ModelException or IOException)
+        {
+            IsModelDownloaded = _models.IsDownloaded(model);
+
+            DialogTitle = LocalizationService.Translate("L.Transcription.ModelDownloadFailedTitle");
+            DialogMessage = LocalizationService.Format("L.Transcription.ModelDownloadFailed", ex.Message);
+            Dialog = SettingsDialog.ModelDownloadFailed;
+        }
+        finally
+        {
+            IsDownloadingModel = false;
+        }
+    }
+
+    // --------------------------------------------------------------- storage
+
+    /// <summary>Reads what is on the disk again.</summary>
+    public async Task RefreshStorageAsync()
+    {
+        // The subscriptions hold the paths of the files, so they have to be there
+        // before anything can be measured.
+        await _subscriptions.EnsureLoadedAsync();
+
+        _usage = _storage.Measure(_subscriptions.Subscriptions);
+
+        OnPropertyChanged(nameof(AudioUsageText));
+        OnPropertyChanged(nameof(TranscriptUsageText));
+        OnPropertyChanged(nameof(TotalUsageText));
+        OnPropertyChanged(nameof(HasAudioToClean));
+    }
+
+    /// <summary>Asks whether the downloaded audio should be deleted.</summary>
+    [RelayCommand]
+    private async Task CleanUpAsync()
+    {
+        // The dialog quotes what is on the disk right now: a download may have run
+        // while the page was open.
+        await RefreshStorageAsync();
+
+        if (_usage.AudioFiles == 0)
+        {
+            DialogTitle = LocalizationService.Translate("L.Storage.CleanUpTitle");
+            DialogMessage = LocalizationService.Translate("L.Storage.NothingToClean");
+            Dialog = SettingsDialog.CleanUpDone;
+            return;
+        }
+
+        // The audio is deleted, the text is kept: the dialog says so before it
+        // happens, not afterwards.
+        DialogTitle = LocalizationService.Translate("L.Storage.CleanUpTitle");
+        DialogMessage = LocalizationService.Format(
+            "L.Storage.CleanUpConfirm", _usage.AudioFiles, FormatSize(_usage.AudioBytes));
+        Dialog = SettingsDialog.CleanUpConfirm;
+    }
+
+    /// <summary>Deletes the downloaded audio and keeps the transcripts.</summary>
+    [RelayCommand]
+    private async Task ConfirmCleanUpAsync()
+    {
+        if (IsCleaning)
+        {
+            return;
+        }
+
+        IsCleaning = true;
+        Dialog = SettingsDialog.None;
+
+        try
+        {
+            var result = _storage.CleanAudio(_subscriptions.Subscriptions);
+
+            // The flags of the episodes changed, so the counters of the podcasts —
+            // which the management page shows — follow them.
+            foreach (var podcast in _subscriptions.Subscriptions)
+            {
+                podcast.DownloadedCount = podcast.Episodes.Count(e => e.IsDownloaded);
+            }
+
+            // The flags are stored, so the episodes are not downloaded any more after
+            // a restart.
+            await _subscriptions.SaveAsync();
+
+            await RefreshStorageAsync();
+
+            DialogTitle = LocalizationService.Translate("L.Storage.CleanUpTitle");
+            DialogMessage = LocalizationService.Format(
+                "L.Storage.CleanUpDone", result.DeletedFiles, FormatSize(result.FreedBytes));
+            Dialog = SettingsDialog.CleanUpDone;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DialogTitle = LocalizationService.Translate("L.Storage.CleanUpTitle");
+            DialogMessage = ex.Message;
+            Dialog = SettingsDialog.CleanUpDone;
+        }
+        finally
+        {
+            IsCleaning = false;
+        }
+    }
+
+    /// <summary>Leaves the audio alone.</summary>
+    [RelayCommand]
+    private void CancelCleanUp() => Dialog = SettingsDialog.None;
+
+    /// <summary>A size with its unit, the way the cards of the history page show it.</summary>
+    private static string FormatSize(long bytes)
+    {
+        const double Megabyte = 1024 * 1024;
+        const double Gigabyte = 1024 * 1024 * 1024;
+
+        if (bytes >= Gigabyte)
+        {
+            return (bytes / Gigabyte).ToString("0.0", CultureInfo.CurrentCulture) + " " +
+                   LocalizationService.Translate("L.Common.Gigabytes");
+        }
+
+        if (bytes >= Megabyte)
+        {
+            return (bytes / Megabyte).ToString("0.0", CultureInfo.CurrentCulture) + " " +
+                   LocalizationService.Translate("L.Common.Megabytes");
+        }
+
+        if (bytes >= 1024)
+        {
+            return (bytes / 1024.0).ToString("0.0", CultureInfo.CurrentCulture) + " " +
+                   LocalizationService.Translate("L.Common.Kilobytes");
+        }
+
+        return bytes.ToString(CultureInfo.CurrentCulture) + " " +
+               LocalizationService.Translate("L.Common.Bytes");
+    }
+
+    // --------------------------------------------------------------- result
+
+    /// <summary>Remembers the outcome and shows it.</summary>
+    private void ShowResult(bool succeeded, string detail)
+    {
+        _outcome = succeeded;
+        _detail = detail;
+
+        UpdateResultText();
+    }
+
+    /// <summary>Builds the text of the dialog from the outcome of the API.</summary>
+    private void UpdateResultText()
+    {
+        if (_outcome is not { } outcome)
+        {
+            return;
+        }
+
+        DialogTitle = LocalizationService.Translate("L.Translation.ResultTitle");
+        DialogMessage = LocalizationService.Format(
+            outcome ? "L.Translation.ValidateSucceeded" : "L.Translation.ValidateFailed",
+            _detail);
+
+        ValidationSucceeded = outcome;
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(ResultPillText));
+        OnPropertyChanged(nameof(ModelStateText));
+        OnPropertyChanged(nameof(ModelSizeText));
+        OnPropertyChanged(nameof(ModelProgressText));
+        OnPropertyChanged(nameof(AudioUsageText));
+        OnPropertyChanged(nameof(TranscriptUsageText));
+        OnPropertyChanged(nameof(TotalUsageText));
+        UpdateResultText();
+    }
+
+    // -------------------------------------------------------------- helpers
+
+    /// <summary>The index of the service with that name; the first one when there is none.</summary>
+    private static int IndexOfService(string? name)
+    {
+        for (var i = 0; i < TranslationPresets.All.Count; i++)
+        {
+            if (string.Equals(TranslationPresets.All[i].Name, name, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>The name of the service at that index.</summary>
+    private static string ServiceAt(int index) =>
+        TranslationPresets.All[Math.Clamp(index, 0, TranslationPresets.All.Count - 1)].Name;
+
+    /// <summary>The index of the language with that code; the first one when there is none.</summary>
+    private static int IndexOfLanguage(string? code)
+    {
+        for (var i = 0; i < TranslationLanguages.Codes.Count; i++)
+        {
+            if (string.Equals(TranslationLanguages.Codes[i], code, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>The code of the language at that index.</summary>
+    private static string LanguageAt(int index) =>
+        TranslationLanguages.Codes[Math.Clamp(index, 0, TranslationLanguages.Codes.Count - 1)];
+
+    /// <summary>The index of the model with that name; the first one when there is none.</summary>
+    private static int IndexOfModel(string? name)
+    {
+        for (var i = 0; i < WhisperModelService.Models.Count; i++)
+        {
+            if (string.Equals(WhisperModelService.Models[i].Name, name, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>The model at that index.</summary>
+    private static WhisperModelInfo ModelAt(int index) =>
+        WhisperModelService.Models[Math.Clamp(index, 0, WhisperModelService.Models.Count - 1)];
+}

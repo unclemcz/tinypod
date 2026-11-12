@@ -1,0 +1,257 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:tinypod.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="740"
+             x:Class="tinypod.Views.ManagePage"
+             x:DataType="vm:ManageViewModel">
+
+    <Grid>
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+
+            <!-- ============================ Page header ============================ -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,20,24,12">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <TextBlock Text="{DynamicResource L.Nav.Manage}" Classes="pageTitle"/>
+                        <Border Classes="pill" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CountSummary}" Classes="pill"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource L.Manage.Subtitle}" Classes="meta"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="ghost" Content="{DynamicResource L.Manage.RefreshAll}" Command="{Binding RefreshAllCommand}"/>
+                    <Button Classes="ghost" IsEnabled="False" Content="{DynamicResource L.Manage.ImportOpml}"/>
+                    <Button Classes="ghost" IsEnabled="False" Content="{DynamicResource L.Manage.OutportOpml}"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ============================ Add subscription ============================ -->
+            <Border Grid.Row="1" Classes="card" Margin="24,0,24,14" Padding="16,14">
+                <StackPanel Spacing="12">
+
+                    <!-- The whole search area folds away: closed, only this bar is left,
+                         so the subscription table keeps the screen to itself.
+                         This button carries no tooltip on purpose: Avalonia anchors a
+                         tooltip to the pointer, so the tooltip window lands under the
+                         cursor, the button loses the hover, the tooltip flickers open
+                         and shut, and the click is cancelled before it lands. -->
+                    <Button Classes="subtle" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" Padding="0,2"
+                            AutomationProperties.Name="{DynamicResource L.Manage.ToggleAddPanel}"
+                            Command="{Binding ToggleAddPanelCommand}">
+                        <Grid ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
+                            <PathIcon Grid.Column="0" Width="13" Height="13" Margin="0,0,7,0"
+                                      Data="{StaticResource IconChevronDown}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      IsVisible="{Binding !IsAddPanelExpanded}"/>
+                            <PathIcon Grid.Column="0" Width="13" Height="13" Margin="0,0,7,0"
+                                      Data="{StaticResource IconChevronUp}"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      IsVisible="{Binding IsAddPanelExpanded}"/>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Common.AddSubscription}" Classes="sectionTitle"/>
+                            <TextBlock Grid.Column="2" Text="{Binding SearchStatus}" Classes="meta"
+                                       Margin="12,0,0,0" TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding IsStatusInHeader}"/>
+                        </Grid>
+                    </Button>
+
+                    <StackPanel Spacing="12" IsVisible="{Binding IsAddPanelExpanded}">
+
+                        <TextBlock Text="{DynamicResource L.Manage.AddHint}" Classes="meta"/>
+
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Grid.Column="0" Text="{Binding SearchTerm, Mode=TwoWay}"
+                                     PlaceholderText="{DynamicResource L.Manage.SearchPlaceholder}"
+                                     KeyDown="OnSearchKeyDown"/>
+                            <Button Grid.Column="1" Classes="primary" Margin="10,0,0,0"
+                                    Content="{DynamicResource L.Manage.SearchPodcast}"
+                                    Command="{Binding SearchCommand}"/>
+                        </Grid>
+
+                        <TextBlock Text="{Binding SearchStatus}" Classes="meta"
+                                   IsVisible="{Binding HasSearchStatus}"/>
+
+                        <!-- The result list stays open: only the search area as a whole
+                             folds away. -->
+                        <ScrollViewer MaxHeight="252" VerticalScrollBarVisibility="Auto"
+                                      IsVisible="{Binding HasSearchResults}">
+                            <ItemsControl ItemsSource="{Binding SearchResults}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PodcastSearchResultViewModel">
+                                        <Border Classes="row" Padding="8,6" Margin="0,1">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+
+                                                <Grid Grid.Column="0" Width="40" Height="40" Margin="0,0,10,0">
+                                                    <Border CornerRadius="8" Background="{Binding CoverColor}" ClipToBounds="True">
+                                                        <TextBlock Text="{Binding Initial}" Foreground="#FFFFFF" FontSize="14" FontWeight="SemiBold"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   IsVisible="{Binding HasNoCover}"/>
+                                                    </Border>
+                                                    <Image Source="{Binding Cover}" Width="40" Height="40" Stretch="UniformToFill"/>
+                                                </Grid>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                    <TextBlock Text="{Binding Title}" Classes="itemTitle" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding MetaLine}" Classes="meta" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <Border Classes="pill success" IsVisible="{Binding IsSubscribed}">
+                                                        <TextBlock Text="{DynamicResource L.Manage.AlreadySubscribed}" Classes="pill"/>
+                                                    </Border>
+                                                    <Button Classes="primary" Content="{DynamicResource L.Common.Add}"
+                                                            Command="{Binding AddResultCommand}"
+                                                            IsEnabled="{Binding CanAdd}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ============================ Toolbar ============================ -->
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="24,0,24,10">
+                <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
+                    <TextBox Width="240" Text="{Binding SearchText, Mode=TwoWay}"
+                             PlaceholderText="{DynamicResource L.Manage.Search}"/>
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Common.All}"
+                                  IsChecked="{Binding IsFilterAll, Mode=TwoWay}"/>
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Common.RecentlyUpdated}"
+                                  IsChecked="{Binding IsFilterRecentlyUpdated, Mode=TwoWay}"/>
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Manage.FilterBacklog}"
+                                  IsChecked="{Binding IsFilterBacklog, Mode=TwoWay}"/>
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Manage.FilterInvalid}"
+                                  IsChecked="{Binding IsFilterBroken, Mode=TwoWay}"/>
+                </WrapPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedSummary}" Classes="meta" VerticalAlignment="Center"/>
+                    <Button Classes="ghost" Content="{DynamicResource L.Manage.BatchRefresh}" Command="{Binding RefreshSelectedCommand}"/>
+                    <Button Classes="ghost" Content="{DynamicResource L.Manage.BatchRemove}" Command="{Binding StartRemoveCommand}"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ============================ Table ============================ -->
+            <Grid Grid.Row="3" RowDefinitions="Auto,*" Margin="24,0,24,0">
+
+                <Grid Grid.Row="0" ColumnDefinitions="36,*,140,120,110,130,90" Margin="12,0,12,6">
+                    <!-- No tooltip here either: a pointer-anchored tooltip covers the
+                         cursor and can cancel the click it was meant to explain. -->
+                    <CheckBox Grid.Column="0" IsChecked="{Binding AreAllSelected, Mode=TwoWay}"
+                              AutomationProperties.Name="{DynamicResource L.Manage.SelectAll}"/>
+                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Common.Podcast}" Classes="columnHeader"/>
+                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Common.Category}" Classes="columnHeader"/>
+                    <TextBlock Grid.Column="3" Text="{DynamicResource L.Common.RecentlyUpdated}" Classes="columnHeader"/>
+                    <TextBlock Grid.Column="4" Text="{DynamicResource L.Common.Downloaded}" Classes="columnHeader"/>
+                    <TextBlock Grid.Column="5" Text="{DynamicResource L.Manage.ColumnStatus}" Classes="columnHeader"/>
+                    <TextBlock Grid.Column="6" Text="{DynamicResource L.Common.Actions}" Classes="columnHeader"/>
+                </Grid>
+
+                <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Filtered}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PodcastSubscriptionViewModel">
+                                    <Grid ColumnDefinitions="36,*,140,120,110,130,56" Margin="8,5">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  VerticalAlignment="Center"/>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                            <Grid Width="34" Height="34">
+                                                <Border CornerRadius="7" Background="{Binding CoverColor}" ClipToBounds="True">
+                                                    <TextBlock Text="{Binding Initial}" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               IsVisible="{Binding HasNoCover}"/>
+                                                </Border>
+                                                <Image Source="{Binding Cover}" Width="34" Height="34" Stretch="UniformToFill"/>
+                                            </Grid>
+                                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock Text="{Binding Title}" Classes="itemTitle" MaxWidth="220"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding FeedUrl}" Classes="faint" MaxWidth="220"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Column="2" Text="{Binding Category}" Classes="muted" VerticalAlignment="Center"/>
+
+                                        <TextBlock Grid.Column="3" Text="{Binding LastUpdatedText}" Classes="muted" VerticalAlignment="Center"/>
+
+                                        <TextBlock Grid.Column="4" Text="{Binding DownloadSummary}" Classes="muted" VerticalAlignment="Center"/>
+
+                                        <Border Grid.Column="5" Classes="pill" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                Classes.success="{Binding IsCompleted}"
+                                                Classes.warning="{Binding IsPending}"
+                                                Classes.accent="{Binding IsFailed}"
+                                                ToolTip.Tip="{Binding LastError}">
+                                            <TextBlock Text="{Binding StatusText}" Classes="pill"/>
+                                        </Border>
+
+                                        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Button Classes="subtle" Content="{DynamicResource L.Common.Edit}"
+                                                    Command="{Binding EditRowCommand}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <!-- ============================ Footer ============================ -->
+            <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="24,10,24,14">
+                <TextBlock Grid.Column="0" Text="{Binding FooterSummary}" Classes="faint"/>
+                <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="meta"
+                           Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"/>
+            </Grid>
+        </Grid>
+
+        <!-- ============================ Dialogs ============================ -->
+        <Border IsVisible="{Binding IsDialogOpen}" Background="#99000000">
+            <Border Classes="card" Width="460" Padding="20" VerticalAlignment="Center" HorizontalAlignment="Center">
+              <Grid>
+
+                <!-- Edit -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsEditDialog}">
+                    <TextBlock Text="{DynamicResource L.Manage.EditTitle}" Classes="sectionTitle"/>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{DynamicResource L.Manage.EditTitleLabel}" Classes="meta"/>
+                        <TextBox Text="{Binding EditTitle, Mode=TwoWay}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{DynamicResource L.Common.Category}" Classes="meta"/>
+                        <ComboBox IsEditable="True" ItemsSource="{Binding Categories}"
+                                  Text="{Binding EditCategory, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{DynamicResource L.Manage.FeedUrl}" Classes="meta"/>
+                        <TextBox Text="{Binding EditFeedUrl, Mode=TwoWay}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Classes="ghost" Content="{DynamicResource L.Manage.Cancel}" Command="{Binding CancelDialogCommand}"/>
+                        <Button Classes="primary" Content="{DynamicResource L.Manage.Save}" Command="{Binding SaveEditCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Confirm removal -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsRemoveDialog}">
+                    <TextBlock Text="{DynamicResource L.Manage.RemoveTitle}" Classes="sectionTitle"/>
+                    <TextBlock Text="{Binding RemoveMessage}" Classes="muted" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button Classes="ghost" Content="{DynamicResource L.Manage.Cancel}" Command="{Binding CancelDialogCommand}"/>
+                        <Button Classes="danger" Content="{DynamicResource L.Manage.RemoveConfirm}" Command="{Binding ConfirmRemoveCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+              </Grid>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>

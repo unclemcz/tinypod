@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:tinypod.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="740"
+             x:Class="tinypod.Views.HistoryPage"
+             x:DataType="vm:HistoryViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*">
+
+        <!-- ============================ Header ============================ -->
+        <StackPanel Grid.Row="0" Margin="24,20,24,14" Spacing="3">
+            <TextBlock Text="{DynamicResource L.Nav.History}" Classes="pageTitle"/>
+            <TextBlock Text="{DynamicResource L.History.Subtitle}" Classes="meta"/>
+        </StackPanel>
+
+        <!-- ============================ Stats ============================ -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto" Margin="24,0,24,14">
+
+            <!-- The time that was heard. -->
+            <Border Grid.Row="0" Grid.Column="0" Classes="card" Padding="16,12" Margin="0,0,7,7">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.ThisWeek}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding WeekListening.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding WeekListening.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="0" Grid.Column="1" Classes="card" Padding="16,12" Margin="7,0">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.ThisMonth}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding MonthListening.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding MonthListening.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="0" Grid.Column="2" Classes="card" Padding="16,12" Margin="7,0,0,7">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.ThisYear}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding YearListening.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding YearListening.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="1" Grid.Column="0" Classes="card" Padding="16,12" Margin="0,7,7,7">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.TotalListening}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding TotalListening.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding TotalListening.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- What was transcribed and translated. -->
+            <Border Grid.Row="1" Grid.Column="1" Classes="card" Padding="16,12" Margin="7,0">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.Transcribed}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding Transcribed.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Transcribed.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="1" Grid.Column="2" Classes="card" Padding="16,12" Margin="7,0,0,7">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.Translated}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding Translated.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Translated.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- What was downloaded. -->
+            <Border Grid.Row="2" Grid.Column="0" Classes="card" Padding="16,12" Margin="0,7,7,0">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.DownloadedCount}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding DownloadedCount.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding DownloadedCount.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="2" Grid.Column="1" Classes="card" Padding="16,12" Margin="7,0">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.DownloadedDuration}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding DownloadedDuration.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding DownloadedDuration.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="2" Grid.Column="2" Classes="card" Padding="16,12" Margin="7,0,0,0">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{DynamicResource L.History.DownloadedSize}" Classes="meta"/>
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="{Binding DownloadedSize.Value}" FontSize="21" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding DownloadedSize.Unit}" Classes="muted" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ============================ Chart ============================ -->
+        <Border Grid.Row="2" Classes="card" Margin="24,0,24,18" Padding="16,14">
+            <Grid RowDefinitions="Auto,Auto,Auto">
+
+                <!-- The title and the size of a bar. -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{DynamicResource L.History.Chart}" Classes="sectionTitle" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                        <ToggleButton Classes="chip" Content="{DynamicResource L.History.ByDay}"
+                                      IsChecked="{Binding IsDayView, Mode=TwoWay}"/>
+                        <ToggleButton Classes="chip" Content="{DynamicResource L.History.ByWeek}"
+                                      IsChecked="{Binding IsWeekView, Mode=TwoWay}"/>
+                        <ToggleButton Classes="chip" Content="{DynamicResource L.History.ByMonth}"
+                                      IsChecked="{Binding IsMonthView, Mode=TwoWay}"/>
+                        <ToggleButton Classes="chip" Content="{DynamicResource L.History.ByYear}"
+                                      IsChecked="{Binding IsYearView, Mode=TwoWay}"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- The bars. They are drawn by hand: the Fluent progress bar does
+                     not keep the width of its track. -->
+                <Grid Grid.Row="1" Height="170" Margin="0,14,0,0">
+                    <ItemsControl ItemsSource="{Binding Bars}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" Columns="{Binding BarCount}"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HistoryBarViewModel">
+                                <Grid Background="Transparent" ToolTip.Tip="{Binding Tooltip}">
+                                    <!-- A day in which nothing was heard is a hairline. -->
+                                    <Border Background="{DynamicResource AccentBrush}"
+                                            Height="{Binding Height}"
+                                            CornerRadius="3,3,0,0"
+                                            VerticalAlignment="Bottom"
+                                            IsVisible="{Binding HasValue}"/>
+                                    <Border Background="{DynamicResource TrackBrush}"
+                                            Height="2"
+                                            CornerRadius="1"
+                                            VerticalAlignment="Bottom"
+                                            IsVisible="{Binding !HasValue}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+
+                <!-- The time the chart covers. -->
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                    <TextBlock Grid.Column="0" Text="{Binding RangeText}" Classes="faint"/>
+                    <TextBlock Grid.Column="1" Text="{Binding ChartTotalText}" Classes="faint"/>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

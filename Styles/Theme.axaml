@@ -1,0 +1,109 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- ============================================================
+       Palette.  Light / Dark variants keyed for the Fluent theme.
+       Referenced everywhere with {DynamicResource ...} so the whole
+       app follows App.axaml's RequestedThemeVariant.
+       ============================================================ -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="AppBgBrush"        Color="#F3F4F6"/>
+      <SolidColorBrush x:Key="SurfaceBrush"      Color="#FFFFFF"/>
+      <SolidColorBrush x:Key="SurfaceAltBrush"   Color="#F9FAFB"/>
+      <SolidColorBrush x:Key="SidebarBrush"      Color="#FAFBFC"/>
+      <SolidColorBrush x:Key="BorderBrush"       Color="#E5E7EB"/>
+      <SolidColorBrush x:Key="BorderStrongBrush" Color="#D3D7DE"/>
+      <SolidColorBrush x:Key="TextPrimaryBrush"  Color="#171A1F"/>
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#656C76"/>
+      <SolidColorBrush x:Key="TextTertiaryBrush" Color="#9AA1AB"/>
+      <SolidColorBrush x:Key="AccentBrush"       Color="#5B5BD6"/>
+      <SolidColorBrush x:Key="AccentSoftBrush"   Color="#145B5BD6"/>
+      <SolidColorBrush x:Key="AccentTextBrush"   Color="#4F46E5"/>
+      <SolidColorBrush x:Key="SuccessBrush"      Color="#0E9F6E"/>
+      <SolidColorBrush x:Key="SuccessSoftBrush"  Color="#1F0E9F6E"/>
+      <SolidColorBrush x:Key="WarningBrush"      Color="#B7791F"/>
+      <SolidColorBrush x:Key="WarningSoftBrush"  Color="#22B7791F"/>
+      <SolidColorBrush x:Key="DangerBrush"       Color="#DC2626"/>
+      <SolidColorBrush x:Key="DangerSoftBrush"   Color="#1FDC2626"/>
+      <SolidColorBrush x:Key="HoverBrush"        Color="#0A000000"/>
+      <SolidColorBrush x:Key="PressBrush"        Color="#14000000"/>
+      <SolidColorBrush x:Key="TrackBrush"        Color="#E3E6EA"/>
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="AppBgBrush"        Color="#101215"/>
+      <SolidColorBrush x:Key="SurfaceBrush"      Color="#1A1D22"/>
+      <SolidColorBrush x:Key="SurfaceAltBrush"   Color="#16181C"/>
+      <SolidColorBrush x:Key="SidebarBrush"      Color="#141619"/>
+      <SolidColorBrush x:Key="BorderBrush"       Color="#2A2E35"/>
+      <SolidColorBrush x:Key="BorderStrongBrush" Color="#383D45"/>
+      <SolidColorBrush x:Key="TextPrimaryBrush"  Color="#E9ECEF"/>
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9BA3AE"/>
+      <SolidColorBrush x:Key="TextTertiaryBrush" Color="#6E7681"/>
+      <SolidColorBrush x:Key="AccentBrush"       Color="#7C7CF0"/>
+      <SolidColorBrush x:Key="AccentSoftBrush"   Color="#267C7CF0"/>
+      <SolidColorBrush x:Key="AccentTextBrush"   Color="#A5A5FF"/>
+      <SolidColorBrush x:Key="SuccessBrush"      Color="#34D399"/>
+      <SolidColorBrush x:Key="SuccessSoftBrush"  Color="#2634D399"/>
+      <SolidColorBrush x:Key="WarningBrush"      Color="#FBBF24"/>
+      <SolidColorBrush x:Key="WarningSoftBrush"  Color="#26FBBF24"/>
+      <SolidColorBrush x:Key="DangerBrush"       Color="#F87171"/>
+      <SolidColorBrush x:Key="DangerSoftBrush"   Color="#26F87171"/>
+      <SolidColorBrush x:Key="HoverBrush"        Color="#14FFFFFF"/>
+      <SolidColorBrush x:Key="PressBrush"        Color="#1FFFFFFF"/>
+      <SolidColorBrush x:Key="TrackBrush"        Color="#2A2E35"/>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- Icon geometry (filled) -->
+  <Geometry x:Key="IconLogo">M 2.5,9.5 H 4.5 V 6.5 H 2.5 Z M 6.5,13 H 8.5 V 3 H 6.5 Z M 10.5,10.5 H 12.5 V 5.5 H 10.5 Z</Geometry>
+  <Geometry x:Key="IconPlay">M 5,3 L 13,8 L 5,13 Z</Geometry>
+  <Geometry x:Key="IconPause">M 4.5,3 H 7 V 13 H 4.5 Z M 9,3 H 11.5 V 13 H 9 Z</Geometry>
+  <Geometry x:Key="IconPrev">M 12.5,3 L 12.5,13 L 5.5,8 Z M 3.5,3 H 5 V 13 H 3.5 Z</Geometry>
+  <Geometry x:Key="IconNext">M 3.5,3 L 3.5,13 L 10.5,8 Z M 11,3 H 12.5 V 13 H 11 Z</Geometry>
+  <!-- The arrows that go back and forth in the file: a circle with an arrowhead. -->
+  <Geometry x:Key="IconRewind">M12,5V1L7,6l5,5V7c3.31,0 5,2.69 5,5s-1.69,5 -5,5 -5,-2.69 -5,-5H5c0,3.87 3.13,7 7,7s7,-3.13 7,-7 -3.13,-7 -7,-7z</Geometry>
+  <Geometry x:Key="IconForward">M12,5V1l5,5 -5,5V7c-3.31,0 -5,2.69 -5,5s1.69,5 5,5 5,-2.69 5,-5h2c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7 3.13,-7 7,-7z</Geometry>
+  <Geometry x:Key="IconChevronLeft">M 10,3 L 5,8 L 10,13 L 8.6,14.4 L 2.2,8 L 8.6,1.6 Z</Geometry>
+  <Geometry x:Key="IconChevronDown">M 3,5.5 L 8,10.5 L 13,5.5 L 14.4,6.9 L 8,13.3 L 1.6,6.9 Z</Geometry>
+  <Geometry x:Key="IconChevronUp">M 3,10.5 L 8,5.5 L 13,10.5 L 14.4,9.1 L 8,2.7 L 1.6,9.1 Z</Geometry>
+  <Geometry x:Key="IconPlus">M 7,3 H 9 V 7 H 13 V 9 H 9 V 13 H 7 V 9 H 3 V 7 H 7 Z</Geometry>
+  <Geometry x:Key="IconDownload">M 4.5,2 H 11.5 V 6 H 9 V 11 H 7 V 6 H 4.5 Z M 3,12 H 5 V 14 H 11 V 12 H 13 V 15 H 3 Z</Geometry>
+  <Geometry x:Key="IconCancel">M 4.2,3 L 8,6.8 L 11.8,3 L 13,4.2 L 9.2,8 L 13,11.8 L 11.8,13 L 8,9.2 L 4.2,13 L 3,11.8 L 6.8,8 L 3,4.2 Z</Geometry>
+  <Geometry x:Key="IconRefresh">M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-8 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z</Geometry>
+  <Geometry x:Key="IconDots">M 8,4 A 1.3,1.3 0 1 1 7.99,4 Z M 8,8 A 1.3,1.3 0 1 1 7.99,8 Z M 8,12 A 1.3,1.3 0 1 1 7.99,12 Z</Geometry>
+
+  <!-- Accent switch. Built on ToggleButton rather than ToggleSwitch: Avalonia 12's
+       ToggleSwitch requires a fixed template part and its Fluent knob cannot be
+       recoloured to match the accent. ToggleButton has no required parts. -->
+  <ControlTheme x:Key="AppSwitch" TargetType="ToggleButton">
+    <Setter Property="Width" Value="44"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="PART_Track"
+                  Height="24" CornerRadius="12"
+                  Background="{DynamicResource TrackBrush}"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+          <Ellipse Name="PART_Knob"
+                   Width="18" Height="18"
+                   Fill="#FFFFFF"
+                   HorizontalAlignment="Left" VerticalAlignment="Center"
+                   Margin="3,0,3,0"/>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^:checked /template/ Border#PART_Track">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+    </Style>
+
+    <Style Selector="^:checked /template/ Ellipse#PART_Knob">
+      <Setter Property="HorizontalAlignment" Value="Right"/>
+    </Style>
+  </ControlTheme>
+
+</ResourceDictionary>

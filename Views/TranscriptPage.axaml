@@ -1,0 +1,206 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:tinypod.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="740"
+             x:Class="tinypod.Views.TranscriptPage"
+             x:DataType="vm:TranscriptViewModel">
+
+    <!-- The body takes the room that is left, so the panes have a height to scroll in. -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+        <!-- ============================ Header ============================ -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="22,18,22,10">
+            <Button Grid.Column="0" Classes="iconOnly" AutomationProperties.Name="{DynamicResource L.Common.Back}" Click="OnBackClick">
+                <PathIcon Data="{StaticResource IconChevronLeft}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </Button>
+
+            <!-- The picker: first the podcast, then the episode of that podcast. -->
+            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ComboBox Name="PodcastSelector"
+                              ItemsSource="{Binding Podcasts}"
+                              SelectedItem="{Binding SelectedPodcast, Mode=TwoWay}"
+                              IsEnabled="{Binding !IsBusy}"
+                              Width="230"
+                              PlaceholderText="{DynamicResource L.Transcript.SelectPodcast}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TranscriptPodcastViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Title}" MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding CountText}" Classes="faint"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <ComboBox Name="EpisodeSelector"
+                              ItemsSource="{Binding Episodes}"
+                              SelectedItem="{Binding SelectedEpisode, Mode=TwoWay}"
+                              IsEnabled="{Binding !IsBusy}"
+                              Width="380"
+                              PlaceholderText="{DynamicResource L.Transcript.SelectEpisode}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TranscriptEpisodeViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Title}" MaxWidth="290" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding DurationText}" Classes="faint"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                <TextBlock Text="{Binding HeaderMeta}" Classes="meta"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="ghost" Content="{DynamicResource L.Transcript.Transcribe}"
+                        Command="{Binding TranscribeCommand}" IsEnabled="{Binding CanTranscribe}"/>
+                <Button Classes="ghost" Content="{DynamicResource L.Transcript.Translate}"
+                        Command="{Binding TranslateCommand}" IsEnabled="{Binding CanTranslate}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============================ Toolbar ============================ -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="22,0,22,10">
+            <!-- segmented control -->
+            <Border Grid.Column="0" Classes="pill" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1" Padding="3">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Transcript.Original}"
+                                  IsChecked="{Binding IsOriginalView, Mode=TwoWay}"/>
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Transcript.Bilingual}"
+                                  IsChecked="{Binding IsBilingualView, Mode=TwoWay}"/>
+                    <ToggleButton Classes="chip" Content="{DynamicResource L.Transcript.Translation}"
+                                  IsChecked="{Binding IsTranslationView, Mode=TwoWay}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- The work that is running -->
+            <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Spacing="4"
+                        IsVisible="{Binding IsBusy}">
+                <TextBlock Text="{Binding StatusMessage}" Classes="meta"/>
+                <!-- What the work runs on: the runtime of the transcription, the
+                     interface of the translation. -->
+                <TextBlock Text="{Binding RuntimeInfoText}" Classes="faint" IsVisible="{Binding IsTranscribing}"/>
+                <TextBlock Text="{Binding TranslationInterfaceText}" Classes="faint" IsVisible="{Binding IsTranslating}"/>
+                <Grid Height="4" HorizontalAlignment="Stretch" SizeChanged="OnProgressTrackSizeChanged">
+                    <Border CornerRadius="2" Background="{DynamicResource TrackBrush}"/>
+                    <Border CornerRadius="2" Background="{DynamicResource AccentBrush}"
+                            HorizontalAlignment="Left" Width="{Binding ProgressWidth}"/>
+                </Grid>
+            </StackPanel>
+
+            <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" Classes="meta" VerticalAlignment="Center"
+                       IsVisible="{Binding !IsBusy}"/>
+
+            <!-- The size of the text of the panes, and the follow of the playback. -->
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="14"
+                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="iconOnly" Command="{Binding DecreaseFontSizeCommand}"
+                            AutomationProperties.Name="{DynamicResource L.Transcript.FontSmaller}">
+                        <TextBlock Text="A" FontSize="11"/>
+                    </Button>
+                    <TextBlock Text="{Binding FontSizeText}" Classes="faint" MinWidth="16"
+                               TextAlignment="Center" VerticalAlignment="Center"/>
+                    <Button Classes="iconOnly" Command="{Binding IncreaseFontSizeCommand}"
+                            AutomationProperties.Name="{DynamicResource L.Transcript.FontLarger}">
+                        <TextBlock Text="A" FontSize="17"/>
+                    </Button>
+                </StackPanel>
+
+                <!-- The panes follow the playback — until the user scrolls them away. -->
+                <CheckBox Content="{DynamicResource L.Transcript.AutoScroll}"
+                          IsChecked="{Binding AutoScroll, Mode=TwoWay}" Classes="meta"
+                          VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ============================ Empty state ============================ -->
+        <Border Grid.Row="2" Classes="card" IsVisible="{Binding !HasEpisodes}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+                <TextBlock Text="{DynamicResource L.Transcript.NoEpisodes}" Classes="sectionTitle" HorizontalAlignment="Center"/>
+                <TextBlock Text="{DynamicResource L.Transcript.NoEpisodesHint}" Classes="meta" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- ============================ Bilingual body ============================ -->
+        <Grid Grid.Row="2" Name="BodyGrid" ColumnDefinitions="13*,4,10*" Margin="22,0,22,0"
+              IsVisible="{Binding HasEpisodes}">
+
+            <!-- Original -->
+            <Border Grid.Column="0" Classes="card" Padding="0" IsVisible="{Binding ShowOriginal}">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,10,14,8">
+                        <TextBlock Grid.Column="0" Text="{Binding OriginalColumnText}" Classes="columnHeader"/>
+                        <TextBlock Grid.Column="1" Text="{Binding SegmentCountText}" Classes="faint"/>
+                    </Grid>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
+                        <ScrollViewer Name="OriginalScroll" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl Name="OriginalList" ItemsSource="{Binding Segments}" Margin="6,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TranscriptSegmentViewModel">
+                                        <Border Classes="row" Padding="10,8" Classes.selected="{Binding IsCurrent}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Grid.Column="0" Text="{Binding StartText}" Classes="faint" Width="42" VerticalAlignment="Top"
+                                                           FontSize="{Binding MetaFontSize}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Text}"
+                                                           FontSize="{Binding FontSize}" TextWrapping="Wrap" LineHeight="{Binding LineHeight}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Splitter -->
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent"
+                          Width="4" ResizeBehavior="PreviousAndNext"
+                          IsVisible="{Binding ShowBilingual}"/>
+
+            <!-- Translation -->
+            <Border Grid.Column="2" Classes="card" Padding="0" IsVisible="{Binding ShowTranslation}">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,10,14,8">
+                        <TextBlock Grid.Column="0" Text="{Binding TranslationColumnText}" Classes="columnHeader"/>
+                        <TextBlock Grid.Column="1" Text="{Binding TranslationStateText}" Classes="faint"/>
+                    </Grid>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
+                        <ScrollViewer Name="TranslationScroll" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl Name="TranslationList" ItemsSource="{Binding Segments}" Margin="6,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:TranscriptSegmentViewModel">
+                                        <Border Classes="row" Padding="10,8" Classes.selected="{Binding IsCurrent}">
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <TextBlock Grid.Column="0" Text="{Binding StartText}" Classes="faint" Width="42" VerticalAlignment="Top"
+                                                           FontSize="{Binding MetaFontSize}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Translation}"
+                                                           FontSize="{Binding FontSize}" TextWrapping="Wrap" LineHeight="{Binding LineHeight}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ============================ Status bar ============================ -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="22,10,22,12">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                <TextBlock Text="{Binding EngineInfoText}" Classes="faint"/>
+                <TextBlock Text="{Binding RuntimeInfoText}" Classes="faint" IsVisible="{Binding HasRuntime}"/>
+                <TextBlock Text="{Binding ServiceInfoText}" Classes="faint"/>
+                <TextBlock Text="{Binding TargetInfoText}" Classes="faint"/>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding StatsText}" Classes="faint"/>
+        </Grid>
+    </Grid>
+</UserControl>

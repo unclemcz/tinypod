@@ -1,0 +1,355 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using tinypod.Models;
+using tinypod.Services;
+
+namespace tinypod.ViewModels;
+
+/// <summary>
+/// Drives the history page: the time that was listened to, what was transcribed
+/// and translated, and the chart of the listening time.
+/// </summary>
+public sealed partial class HistoryViewModel : ObservableObject
+{
+    /// <summary>The height of the tallest bar of the chart, in pixels.</summary>
+    private const double ChartHeight = 170;
+
+    /// <summary>The height of a bar that covers a time in which nothing was heard.</summary>
+    private const double MinimumBarHeight = 2;
+
+    private readonly HistoryService _history;
+    private readonly SubscriptionService _service;
+
+    public HistoryViewModel(HistoryService history, SubscriptionService service)
+    {
+        _history = history;
+        _service = service;
+    }
+
+    /// <summary>The bars of the chart.</summary>
+    public ObservableCollection<HistoryBarViewModel> Bars { get; } = new();
+
+    /// <summary>How many bars the chart has.</summary>
+    public int BarCount => Bars.Count;
+
+    /// <summary>The size of one bar of the chart.</summary>
+    [ObservableProperty]
+    private HistoryGranularity _granularity = HistoryGranularity.Day;
+
+    /// <summary>The time that was heard this week.</summary>
+    public HistoryAmount WeekListening { get; private set; }
+
+    /// <summary>The time that was heard this month.</summary>
+    public HistoryAmount MonthListening { get; private set; }
+
+    /// <summary>The time that was heard this year.</summary>
+    public HistoryAmount YearListening { get; private set; }
+
+    /// <summary>The time that was heard in all.</summary>
+    public HistoryAmount TotalListening { get; private set; }
+
+    /// <summary>How many episodes were transcribed.</summary>
+    public HistoryAmount Transcribed { get; private set; }
+
+    /// <summary>How many episodes were translated.</summary>
+    public HistoryAmount Translated { get; private set; }
+
+    /// <summary>How many episodes were downloaded.</summary>
+    public HistoryAmount DownloadedCount { get; private set; }
+
+    /// <summary>How long the downloaded episodes are.</summary>
+    public HistoryAmount DownloadedDuration { get; private set; }
+
+    /// <summary>How much room the downloaded episodes take.</summary>
+    public HistoryAmount DownloadedSize { get; private set; }
+
+    /// <summary>The time the chart covers, e.g. "10-11 ~ 11-09".</summary>
+    public string RangeText { get; private set; } = string.Empty;
+
+    /// <summary>The time that was heard in the time the chart covers.</summary>
+    public string ChartTotalText { get; private set; } = string.Empty;
+
+    // ------------------------------------------------------ the size of a bar
+
+    /// <summary>True when the chart shows one bar per day.</summary>
+    public bool IsDayView
+    {
+        get => Granularity == HistoryGranularity.Day;
+        set
+        {
+            if (value)
+            {
+                Granularity = HistoryGranularity.Day;
+            }
+            else if (Granularity == HistoryGranularity.Day)
+            {
+                // The chip cannot be turned off: another one takes its place.
+                OnPropertyChanged(nameof(IsDayView));
+            }
+        }
+    }
+
+    /// <summary>True when the chart shows one bar per week.</summary>
+    public bool IsWeekView
+    {
+        get => Granularity == HistoryGranularity.Week;
+        set
+        {
+            if (value)
+            {
+                Granularity = HistoryGranularity.Week;
+            }
+            else if (Granularity == HistoryGranularity.Week)
+            {
+                OnPropertyChanged(nameof(IsWeekView));
+            }
+        }
+    }
+
+    /// <summary>True when the chart shows one bar per month.</summary>
+    public bool IsMonthView
+    {
+        get => Granularity == HistoryGranularity.Month;
+        set
+        {
+            if (value)
+            {
+                Granularity = HistoryGranularity.Month;
+            }
+            else if (Granularity == HistoryGranularity.Month)
+            {
+                OnPropertyChanged(nameof(IsMonthView));
+            }
+        }
+    }
+
+    /// <summary>True when the chart shows one bar per year.</summary>
+    public bool IsYearView
+    {
+        get => Granularity == HistoryGranularity.Year;
+        set
+        {
+            if (value)
+            {
+                Granularity = HistoryGranularity.Year;
+            }
+            else if (Granularity == HistoryGranularity.Year)
+            {
+                OnPropertyChanged(nameof(IsYearView));
+            }
+        }
+    }
+
+    partial void OnGranularityChanged(HistoryGranularity value)
+    {
+        Rebuild();
+
+        OnPropertyChanged(nameof(IsDayView));
+        OnPropertyChanged(nameof(IsWeekView));
+        OnPropertyChanged(nameof(IsMonthView));
+        OnPropertyChanged(nameof(IsYearView));
+    }
+
+    // ------------------------------------------------------------- the numbers
+
+    /// <summary>Reads the numbers of the page again.</summary>
+    public async Task RefreshAsync(CancellationToken ct = default)
+    {
+        await _service.EnsureLoadedAsync(ct);
+
+        var today = HistoryService.Today();
+
+        WeekListening = FormatDuration(_history.ListenedSince(HistoryService.StartOfWeek(today)));
+        MonthListening = FormatDuration(_history.ListenedSince(new DateOnly(today.Year, today.Month, 1)));
+        YearListening = FormatDuration(_history.ListenedSince(new DateOnly(today.Year, 1, 1)));
+        TotalListening = FormatDuration(_history.ListenedSince(DateOnly.MinValue));
+
+        var episodes = new List<PodcastEpisode>();
+
+        foreach (var subscription in _service.Subscriptions)
+        {
+            episodes.AddRange(subscription.Episodes);
+        }
+
+        var downloaded = episodes.Where(e => e.IsDownloaded).ToList();
+
+        Transcribed = FormatCount(episodes.Count(e => e.IsTranscribed));
+        Translated = FormatCount(episodes.Count(e => e.IsTranslated));
+        DownloadedCount = FormatCount(downloaded.Count);
+
+        var length = TimeSpan.Zero;
+
+        foreach (var episode in downloaded)
+        {
+            length += episode.MeasuredDuration ?? episode.LocalDuration ?? episode.Duration ?? TimeSpan.Zero;
+        }
+
+        DownloadedDuration = FormatDuration(length);
+
+        DownloadedSize = FormatSize(SizeOf(downloaded));
+
+        NotifyNumbers();
+
+        Rebuild();
+    }
+
+    /// <summary>How much room the downloaded episodes take on the disk.</summary>
+    private static long SizeOf(IEnumerable<PodcastEpisode> episodes)
+    {
+        var size = 0L;
+
+        foreach (var episode in episodes)
+        {
+            if (episode.LocalPath.Length == 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                var info = new FileInfo(episode.LocalPath);
+
+                if (info.Exists)
+                {
+                    size += info.Length;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A file that cannot be read takes no room that can be counted.
+            }
+        }
+
+        return size;
+    }
+
+    /// <summary>Tells the view that the numbers of the page have changed.</summary>
+    private void NotifyNumbers()
+    {
+        OnPropertyChanged(nameof(WeekListening));
+        OnPropertyChanged(nameof(MonthListening));
+        OnPropertyChanged(nameof(YearListening));
+        OnPropertyChanged(nameof(TotalListening));
+        OnPropertyChanged(nameof(Transcribed));
+        OnPropertyChanged(nameof(Translated));
+        OnPropertyChanged(nameof(DownloadedCount));
+        OnPropertyChanged(nameof(DownloadedDuration));
+        OnPropertyChanged(nameof(DownloadedSize));
+    }
+
+    // ---------------------------------------------------------------- the chart
+
+    /// <summary>Builds the bars of the chart again.</summary>
+    private void Rebuild()
+    {
+        var buckets = _history.Buckets(Granularity, DateTimeOffset.Now);
+        var max = buckets.Count == 0 ? 0 : buckets.Max(b => b.Value.TotalSeconds);
+
+        Bars.Clear();
+
+        foreach (var bucket in buckets)
+        {
+            var height = max > 0
+                ? Math.Max(MinimumBarHeight, bucket.Value.TotalSeconds / max * ChartHeight)
+                : 0;
+
+            var label = Label(bucket);
+
+            Bars.Add(new HistoryBarViewModel(
+                bucket.From,
+                bucket.To,
+                bucket.Value,
+                height,
+                label,
+                $"{label} · {FormatDuration(bucket.Value).Value} {FormatDuration(bucket.Value).Unit}"));
+        }
+
+        if (buckets.Count > 0)
+        {
+            RangeText = $"{Label(buckets[0])} ~ {Label(buckets[^1])}";
+            var total = TimeSpan.Zero;
+
+            foreach (var bucket in buckets)
+            {
+                total += bucket.Value;
+            }
+
+            ChartTotalText = LocalizationService.Format(
+                "L.History.ChartTotal",
+                FormatDuration(total).Value,
+                FormatDuration(total).Unit);
+        }
+        else
+        {
+            RangeText = string.Empty;
+            ChartTotalText = string.Empty;
+        }
+
+        OnPropertyChanged(nameof(BarCount));
+        OnPropertyChanged(nameof(RangeText));
+        OnPropertyChanged(nameof(ChartTotalText));
+    }
+
+    /// <summary>The name of the time a bar covers.</summary>
+    private string Label(HistoryBucket bucket) => Granularity switch
+    {
+        HistoryGranularity.Day => bucket.From.ToString("MM-dd", CultureInfo.InvariantCulture),
+        HistoryGranularity.Week => bucket.From.ToString("MM-dd", CultureInfo.InvariantCulture),
+        HistoryGranularity.Month => bucket.From.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+        HistoryGranularity.Year => bucket.From.ToString("yyyy", CultureInfo.InvariantCulture),
+        _ => bucket.From.ToString("MM-dd", CultureInfo.InvariantCulture),
+    };
+
+    // ------------------------------------------------------------- the formats
+
+    /// <summary>A time as the cards show it: the number and its unit.</summary>
+    private static HistoryAmount FormatDuration(TimeSpan value)
+    {
+        if (value.TotalHours >= 1)
+        {
+            return new HistoryAmount(
+                value.TotalHours.ToString("0.#", CultureInfo.CurrentCulture),
+                LocalizationService.Translate("L.Common.Hours"));
+        }
+
+        return new HistoryAmount(
+            value.TotalMinutes.ToString("0", CultureInfo.CurrentCulture),
+            LocalizationService.Translate("L.Common.Minutes"));
+    }
+
+    /// <summary>A count as the cards show it.</summary>
+    private static HistoryAmount FormatCount(int count) => new(
+        count.ToString(CultureInfo.CurrentCulture),
+        LocalizationService.Translate("L.Common.Episodes"));
+
+    /// <summary>A size as the cards show it.</summary>
+    private static HistoryAmount FormatSize(long bytes)
+    {
+        const double Megabyte = 1024 * 1024;
+        const double Gigabyte = 1024 * 1024 * 1024;
+
+        if (bytes >= Gigabyte)
+        {
+            return new HistoryAmount(
+                (bytes / Gigabyte).ToString("0.0", CultureInfo.CurrentCulture),
+                LocalizationService.Translate("L.Common.Gigabytes"));
+        }
+
+        if (bytes >= Megabyte)
+        {
+            return new HistoryAmount(
+                (bytes / Megabyte).ToString("0.0", CultureInfo.CurrentCulture),
+                LocalizationService.Translate("L.Common.Megabytes"));
+        }
+
+        return new HistoryAmount(
+            (bytes / 1024).ToString("0", CultureInfo.CurrentCulture),
+            LocalizationService.Translate("L.Common.Kilobytes"));
+    }
+}
+
+/// <summary>A number with its unit, the way a card of the page shows it.</summary>
+public readonly record struct HistoryAmount(string Value, string Unit);

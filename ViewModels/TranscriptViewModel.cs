@@ -1,0 +1,1129 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.RegularExpressions;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using tinypod.Models;
+using tinypod.Services;
+
+namespace tinypod.ViewModels;
+
+/// <summary>Which panes the transcript page shows.</summary>
+public enum TranscriptViewMode
+{
+    /// <summary>Only the text as it was spoken.</summary>
+    Original,
+
+    /// <summary>The text and its translation, side by side.</summary>
+    Bilingual,
+
+    /// <summary>Only the translation.</summary>
+    Translation,
+}
+
+/// <summary>Drives the transcript page: the episode that is shown, its transcript and
+/// the work that produces it.</summary>
+public sealed partial class TranscriptViewModel : ObservableObject
+{
+    private readonly SubscriptionService _service;
+    private readonly TranscriptService _transcripts;
+    private readonly WhisperModelService _models;
+    private readonly WhisperTranscriber _transcriber;
+    private readonly TranscriptTranslator _translator;
+    private readonly AudioConverter _converter;
+    private readonly PlayerViewModel _player;
+
+    private CancellationTokenSource _cancellation = new();
+
+    /// <summary>The episode the page should show as soon as the list of them is there.</summary>
+    private PodcastEpisode? _pendingEpisode;
+
+    /// <summary>
+    /// True while the page changes the selection itself. The player is then left
+    /// alone: the page follows the player, it does not lead it.
+    /// </summary>
+    private bool _syncingSelection;
+
+    /// <summary>The width of the progress bar, in pixels.</summary>
+    private double _progressTrackWidth;
+
+    /// <summary>The segment the playback is at; the panes follow it.</summary>
+    private TranscriptSegmentViewModel? _currentSegment;
+
+    /// <summary>
+    /// True when a scroll of the user turned the follow of the playback off.
+    /// The follow is then put on again when the panes are scrolled back to the
+    /// end — unless the user has put it off with the checkbox itself.
+    /// </summary>
+    private bool _scrollTurnedFollowOff;
+
+    /// <summary>
+    /// The segment the playback is at. The page scrolls its panes to it when
+    /// they get a height, so the page does not open at the top of the transcript.
+    /// </summary>
+    public TranscriptSegmentViewModel? CurrentSegment => _currentSegment;
+
+    public TranscriptViewModel(
+        SubscriptionService service,
+        TranscriptService transcripts,
+        WhisperModelService models,
+        WhisperTranscriber transcriber,
+        TranscriptTranslator translator,
+        AudioConverter converter,
+        PlayerViewModel player)
+    {
+        _service = service;
+        _transcripts = transcripts;
+        _models = models;
+        _transcriber = transcriber;
+        _translator = translator;
+        _converter = converter;
+        _player = player;
+
+        // The playback moves on the thread of the player, but the panes live on the UI
+        // thread.
+        _player.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayerViewModel.DisplayPosition))
+            {
+                Dispatcher.UIThread.Post(UpdateCurrentSegment);
+            }
+            else if (e.PropertyName == nameof(PlayerViewModel.CurrentEpisode))
+            {
+                // Another episode is loaded in the player: the page shows that one.
+                Dispatcher.UIThread.Post(FollowPlayer);
+            }
+        };
+
+        // The languages and the services are settings: they can be changed while
+        // the page is open, so the text that shows them is read again when that
+        // happens.
+        SettingsService.Changed += (_, _) => Dispatcher.UIThread.Post(NotifySettings);
+
+        // The runtime that is used is only known once a model has been loaded:
+        // the page is told about it right away, so the user sees what the
+        // transcription runs on while it runs.
+        WhisperRuntime.RuntimeLoaded += _ => Dispatcher.UIThread.Post(NotifyRuntime);
+    }
+
+    /// <summary>
+    /// Tells the page that the user has scrolled the panes.
+    ///
+    /// A pane that is taken over is not moved by the playback any more: the
+    /// follow of the playback is put off with it, and the checkbox says so —
+    /// it is the only thing that tells the user that the panes have left the
+    /// line of the playback. The panes are scrolled back to the end, the
+    /// playback takes them over again — unless the user has put the follow off
+    /// with the checkbox itself.
+    /// </summary>
+    /// <param name="takenOver">True when a pane is not at the end any more.</param>
+    public void NotifyUserScroll(bool takenOver)
+    {
+        if (takenOver)
+        {
+            if (AutoScroll)
+            {
+                AutoScroll = false;
+
+                // The setter calls the hook below, which clears the flag: it is
+                // set again here, because this turn off came from a scroll.
+                _scrollTurnedFollowOff = true;
+            }
+
+            return;
+        }
+
+        if (_scrollTurnedFollowOff)
+        {
+            _scrollTurnedFollowOff = false;
+            AutoScroll = true;
+        }
+    }
+
+    /// <summary>Tells the view that the settings the page shows have changed.</summary>
+    private void NotifySettings()
+    {
+        OnPropertyChanged(nameof(AudioLanguageName));
+        OnPropertyChanged(nameof(OriginalColumnText));
+        OnPropertyChanged(nameof(TranslationColumnText));
+        OnPropertyChanged(nameof(TargetInfoText));
+        OnPropertyChanged(nameof(HeaderMeta));
+        OnPropertyChanged(nameof(ServiceInfoText));
+        OnPropertyChanged(nameof(TranslationInterfaceText));
+        OnPropertyChanged(nameof(EngineInfoText));
+    }
+
+    /// <summary>The podcasts that own at least one episode on disk.</summary>
+    public ObservableCollection<TranscriptPodcastViewModel> Podcasts { get; } = new();
+
+    /// <summary>The episodes of the selected podcast that are on disk.</summary>
+    public ObservableCollection<TranscriptEpisodeViewModel> Episodes { get; } = new();
+
+    /// <summary>The pieces of the transcript of the selected episode.</summary>
+    public ObservableCollection<TranscriptSegmentViewModel> Segments { get; } = new();
+
+    /// <summary>The podcast whose episodes are listed.</summary>
+    [ObservableProperty]
+    private TranscriptPodcastViewModel? _selectedPodcast;
+
+    /// <summary>The episode the page shows.</summary>
+    [ObservableProperty]
+    private TranscriptEpisodeViewModel? _selectedEpisode;
+
+    /// <summary>Which panes the page shows.</summary>
+    [ObservableProperty]
+    private TranscriptViewMode _viewMode = TranscriptViewMode.Bilingual;
+
+    /// <summary>True when the panes follow the playback.</summary>
+    [ObservableProperty]
+    private bool _autoScroll = true;
+
+    /// <summary>True while the transcript is being written or translated.</summary>
+    [ObservableProperty]
+    private bool _isBusy;
+
+    /// <summary>True while the audio of the episode is being transcribed.</summary>
+    [ObservableProperty]
+    private bool _isTranscribing;
+
+    /// <summary>
+    /// True while the transcript is being translated. The work that runs is
+    /// one of the two, never both: the audio is transcribed first, and the
+    /// text that came out of it is translated afterwards.
+    /// </summary>
+    public bool IsTranslating => IsBusy && !IsTranscribing;
+
+    /// <summary>How far the work has come, between 0 and 1.</summary>
+    [ObservableProperty]
+    private double _progress;
+
+    /// <summary>The message shown under the transcript.</summary>
+    [ObservableProperty]
+    private string _statusMessage = string.Empty;
+
+    // -------------------------------------------------------------- derived
+
+    /// <summary>True when the transcript of the selected episode has text.</summary>
+    public bool HasSegments => Segments.Count > 0;
+
+    /// <summary>True when there is an episode to show at all.</summary>
+    public bool HasEpisodes => Episodes.Count > 0;
+
+    /// <summary>True when there is a podcast to show at all.</summary>
+    public bool HasPodcasts => Podcasts.Count > 0;
+
+    /// <summary>The title of the episode the page shows.</summary>
+    public string HeaderTitle => SelectedEpisode?.Title ?? string.Empty;
+
+    /// <summary>The line under the title: the podcast and the length of the episode.</summary>
+    public string HeaderMeta
+    {
+        get
+        {
+            if (SelectedEpisode is not { } episode)
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>(4);
+
+            if (episode.PodcastTitle.Length > 0)
+            {
+                parts.Add(episode.PodcastTitle);
+            }
+
+            if (episode.DurationText.Length > 0)
+            {
+                parts.Add(episode.DurationText);
+            }
+
+            parts.Add(LocalizationService.Translate("L.Transcript.OriginalLanguage") + " " + AudioLanguageName);
+
+            // The audio was cleaned away: the text is still here, but the episode
+            // cannot be transcribed again.
+            if (!HasAudio)
+            {
+                parts.Add(LocalizationService.Translate("L.Transcript.AudioCleaned"));
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    /// <summary>The language of the audio, as it is shown in the header.</summary>
+    public string AudioLanguageName
+    {
+        get
+        {
+            var language = SettingsService.AudioLanguage;
+            return language == "auto"
+                ? LocalizationService.Translate("L.Common.AutoDetect")
+                : TranslationLanguages.NameOf(language);
+        }
+    }
+
+    /// <summary>The headline of the column with the original text.</summary>
+    public string OriginalColumnText => LocalizationService.Format(
+        "L.Transcript.OriginalColumn", AudioLanguageName);
+
+    /// <summary>The headline of the column with the translation.</summary>
+    public string TranslationColumnText => LocalizationService.Format(
+        "L.Transcript.TranslationColumn", TranslationLanguages.NameOf(SettingsService.TranslationTargetLanguage));
+
+    /// <summary>True when the selected episode can be transcribed.</summary>
+    public bool CanTranscribe => SelectedEpisode is not null && !IsBusy && HasAudio;
+
+    /// <summary>True when the transcript of the selected episode can be translated.</summary>
+    public bool CanTranslate => HasSegments && !IsBusy;
+
+    /// <summary>
+    /// True when the audio of the selected episode is still on the disk. The audio can
+    /// be cleaned away while the transcript stays — then the episode cannot be
+    /// transcribed again, but its text can still be read and translated.
+    /// </summary>
+    public bool HasAudio => SelectedEpisode is { } row &&
+                            row.Model.LocalPath.Length > 0 &&
+                            File.Exists(row.Model.LocalPath);
+
+    /// <summary>How many segments the transcript has.</summary>
+    public int SegmentCount => Segments.Count;
+
+    /// <summary>"共 12 段" — the number of segments of the transcript.</summary>
+    public string SegmentCountText =>
+        LocalizationService.Format("L.Transcript.SegmentCount", SegmentCount);
+
+    /// <summary>The width of the progress bar, in pixels.</summary>
+    public double ProgressWidth => _progressTrackWidth * Math.Clamp(Progress, 0, 1);
+
+    /// <summary>True when the original text is shown.</summary>
+    public bool ShowOriginal => ViewMode != TranscriptViewMode.Translation;
+
+    /// <summary>True when both panes are shown.</summary>
+    public bool ShowBilingual => ViewMode == TranscriptViewMode.Bilingual;
+
+    /// <summary>True when the translation is shown.</summary>
+    public bool ShowTranslation => ViewMode != TranscriptViewMode.Original;
+
+    /// <summary>"已翻译" or "未翻译" — the state of the translation.</summary>
+    public string TranslationStateText => Segments.Count > 0 && Segments.All(s => s.IsTranslated)
+        ? LocalizationService.Translate("L.Transcript.TranslatedState")
+        : LocalizationService.Translate("L.Transcript.NotTranslated");
+
+    /// <summary>"转写引擎：whisper.net · tiny" — the engine and the model in use.</summary>
+    public string EngineInfoText => LocalizationService.Format(
+        "L.Transcript.EngineInfo",
+        "whisper.net",
+        SettingsService.WhisperModel);
+
+    /// <summary>"运行在 CUDA" — the runtime the transcription runs on.</summary>
+    /// <remarks>
+    /// The runtime is only known once a model has been loaded, so the text is
+    /// empty until the first transcription.
+    /// </remarks>
+    public string RuntimeInfoText
+    {
+        get
+        {
+            var runtime = WhisperRuntime.RuntimeName;
+
+            if (runtime.Length > 0)
+            {
+                return LocalizationService.Format("L.Transcript.Runtime", runtime);
+            }
+
+            // The driver of NVIDIA is installed but the CUDA runtime is not: the
+            // transcription falls back to a much slower path, and the user
+            // should hear about it.
+            return WhisperRuntime.HasDriver
+                ? LocalizationService.Translate("L.Transcript.RuntimeMissing")
+                : string.Empty;
+        }
+    }
+
+    /// <summary>True when the runtime of the transcription is known.</summary>
+    public bool HasRuntime => RuntimeInfoText.Length > 0;
+
+    /// <summary>"翻译服务：DeepSeek" — the service the translation goes to.</summary>
+    public string ServiceInfoText => LocalizationService.Format(
+        "L.Transcript.ServiceInfo",
+        SettingsService.TranslationProvider);
+
+    /// <summary>
+    /// "翻译接口：DeepSeek · deepseek-flash" — the interface the transcript is
+    /// translated with: the service of the settings and the model that does the
+    /// work. It is what the page shows while the translation runs, so that the
+    /// runtime of the transcription is not shown in its place.
+    /// </summary>
+    public string TranslationInterfaceText
+    {
+        get
+        {
+            var parts = new List<string>(2);
+
+            var name = InterfaceName();
+
+            if (name.Length > 0)
+            {
+                parts.Add(name);
+            }
+
+            var model = SettingsService.TranslationModel;
+
+            if (model.Length > 0)
+            {
+                parts.Add(model);
+            }
+
+            return parts.Count == 0
+                ? string.Empty
+                : LocalizationService.Format(
+                    "L.Transcript.TranslationInterface", string.Join(" · ", parts));
+        }
+    }
+
+    /// <summary>
+    /// The name of the interface the transcript goes to: the service of the
+    /// settings, or its address when the service is a custom one — "Custom" is
+    /// not a name that says which API the transcript is sent to.
+    /// </summary>
+    private static string InterfaceName()
+    {
+        var provider = SettingsService.TranslationProvider;
+
+        if (provider.Length == 0 || provider == TranslationPresets.Custom.Name)
+        {
+            return SettingsService.TranslationEndpoint;
+        }
+
+        return provider;
+    }
+
+    /// <summary>"目标语言：简体中文" — the language the transcript is translated into.</summary>
+    public string TargetInfoText => LocalizationService.Format(
+        "L.Transcript.TargetInfo",
+        TranslationLanguages.NameOf(SettingsService.TranslationTargetLanguage));
+
+    /// <summary>"共 12 段 · 1,284 字" — the size of the transcript.</summary>
+    public string StatsText => LocalizationService.Format(
+        "L.Transcript.Stats",
+        SegmentCount,
+        Segments.Sum(s => s.Text.Length));
+
+    /// <summary>The size of the text of the transcript; the rows follow it.</summary>
+    [ObservableProperty]
+    private double _fontSize = SettingsService.DefaultTranscriptFontSize;
+
+    /// <summary>The size of the text of the transcript, as it is shown to the user.</summary>
+    public string FontSizeText => $"{FontSize:0}";
+
+    partial void OnFontSizeChanged(double value)
+    {
+        // The size is remembered, so the next start looks the same.
+        SettingsService.SetTranscriptFontSize(value);
+
+        foreach (var row in Segments)
+        {
+            row.SetFontSize(value);
+        }
+
+        OnPropertyChanged(nameof(FontSizeText));
+
+        IncreaseFontSizeCommand.NotifyCanExecuteChanged();
+        DecreaseFontSizeCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Makes the text of the transcript larger.</summary>
+    [RelayCommand(CanExecute = nameof(CanIncreaseFontSize))]
+    private void IncreaseFontSize() =>
+        FontSize = Math.Min(SettingsService.MaxTranscriptFontSize, FontSize + 1);
+
+    /// <summary>Makes the text of the transcript smaller.</summary>
+    [RelayCommand(CanExecute = nameof(CanDecreaseFontSize))]
+    private void DecreaseFontSize() =>
+        FontSize = Math.Max(SettingsService.MinTranscriptFontSize, FontSize - 1);
+
+    /// <summary>True when the text of the transcript can be made larger.</summary>
+    private bool CanIncreaseFontSize() => FontSize < SettingsService.MaxTranscriptFontSize;
+
+    /// <summary>True when the text of the transcript can be made smaller.</summary>
+    private bool CanDecreaseFontSize() => FontSize > SettingsService.MinTranscriptFontSize;
+
+    // ------------------------------------------------------ the view mode
+
+    /// <summary>The chip of the original text.</summary>
+    public bool IsOriginalView
+    {
+        get => ViewMode == TranscriptViewMode.Original;
+        set
+        {
+            if (value)
+            {
+                ViewMode = TranscriptViewMode.Original;
+            }
+            else if (ViewMode == TranscriptViewMode.Original)
+            {
+                // The chip cannot be turned off: the mode is put back.
+                OnPropertyChanged(nameof(IsOriginalView));
+            }
+        }
+    }
+
+    /// <summary>The chip of the bilingual view.</summary>
+    public bool IsBilingualView
+    {
+        get => ViewMode == TranscriptViewMode.Bilingual;
+        set
+        {
+            if (value)
+            {
+                ViewMode = TranscriptViewMode.Bilingual;
+            }
+            else if (ViewMode == TranscriptViewMode.Bilingual)
+            {
+                OnPropertyChanged(nameof(IsBilingualView));
+            }
+        }
+    }
+
+    /// <summary>The chip of the translation.</summary>
+    public bool IsTranslationView
+    {
+        get => ViewMode == TranscriptViewMode.Translation;
+        set
+        {
+            if (value)
+            {
+                ViewMode = TranscriptViewMode.Translation;
+            }
+            else if (ViewMode == TranscriptViewMode.Translation)
+            {
+                OnPropertyChanged(nameof(IsTranslationView));
+            }
+        }
+    }
+
+    // ------------------------------------------------------- property hooks
+
+    partial void OnSelectedEpisodeChanged(TranscriptEpisodeViewModel? value)
+    {
+        LoadSegments(value);
+
+        // The episode that is picked here is the one the player bar holds, so
+        // the play button of the bar plays the episode that is shown. The
+        // episode that is already playing keeps playing.
+        //
+        // The page does not change the selection of the player itself: it
+        // follows the player. Only a pick of the user in the picker hands the
+        // episode to the player — and that one stops the playback of the
+        // episode before it, so the bar and the sound belong to the same
+        // episode.
+        if (value is not null && !_syncingSelection)
+        {
+            _player.LoadEpisode(
+                value.Model,
+                value.PodcastTitle,
+                value.PodcastId,
+                value.Model.MeasuredDuration ?? value.Model.Duration);
+        }
+
+        // The segment the playback is at belongs to the episode that is shown.
+        UpdateCurrentSegment();
+
+        OnPropertyChanged(nameof(HeaderTitle));
+        OnPropertyChanged(nameof(HeaderMeta));
+        OnPropertyChanged(nameof(HasSegments));
+        OnPropertyChanged(nameof(CanTranscribe));
+        OnPropertyChanged(nameof(CanTranslate));
+        OnPropertyChanged(nameof(SegmentCount));
+        OnPropertyChanged(nameof(SegmentCountText));
+        OnPropertyChanged(nameof(StatsText));
+        OnPropertyChanged(nameof(TranslationStateText));
+    }
+
+    partial void OnSelectedPodcastChanged(TranscriptPodcastViewModel? value)
+    {
+        RebuildEpisodes();
+    }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanTranscribe));
+        OnPropertyChanged(nameof(CanTranslate));
+        OnPropertyChanged(nameof(IsTranslating));
+    }
+
+    partial void OnIsTranscribingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsTranslating));
+    }
+
+    partial void OnViewModeChanged(TranscriptViewMode value)
+    {
+        OnPropertyChanged(nameof(IsOriginalView));
+        OnPropertyChanged(nameof(IsBilingualView));
+        OnPropertyChanged(nameof(IsTranslationView));
+        OnPropertyChanged(nameof(ShowOriginal));
+        OnPropertyChanged(nameof(ShowBilingual));
+        OnPropertyChanged(nameof(ShowTranslation));
+    }
+
+    partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressWidth));
+
+    partial void OnAutoScrollChanged(bool value)
+    {
+        // The checkbox was used: the follow is what the user asks for now, and
+        // not what a scroll of the panes left behind.
+        _scrollTurnedFollowOff = false;
+
+        // The panes jump to the place the playback is at when they start following it.
+        if (value && _currentSegment is not null)
+        {
+            SegmentChanged?.Invoke(this, _currentSegment);
+        }
+    }
+
+    /// <summary>Remembers how wide the progress bar is, so the fill can be sized in pixels.</summary>
+    public void SetProgressTrackWidth(double width)
+    {
+        _progressTrackWidth = Math.Max(0, width);
+        OnPropertyChanged(nameof(ProgressWidth));
+    }
+
+    // -------------------------------------------------------------- loading
+
+    /// <summary>Loads the episodes that can be transcribed.</summary>
+    public async Task InitialiseAsync(CancellationToken ct = default)
+    {
+        await _service.EnsureLoadedAsync(ct);
+
+        // The CUDA runtime of the machine is made findable here, so the page can
+        // say what the transcription will run on before it is started.
+        WhisperRuntime.Prepare();
+
+        NotifyRuntime();
+
+        // The settings are read after the view models are built, so the stored
+        // size of the text is only known here.
+        FontSize = SettingsService.TranscriptFontSize;
+
+        RebuildPodcasts();
+    }
+
+    /// <summary>
+    /// Rebuilds the list of podcasts from the subscriptions.
+    ///
+    /// The podcast that owns the episode the page should show comes first: the
+    /// page opens on the episode of the player.
+    /// </summary>
+    private void RebuildPodcasts()
+    {
+        var selected = SelectedPodcast?.Model.Id;
+
+        Podcasts.Clear();
+
+        foreach (var podcast in _service.Subscriptions)
+        {
+            // Only a podcast that owns an episode on disk has something to transcribe.
+            var count = podcast.Episodes.Count(IsOnDisk);
+
+            if (count > 0)
+            {
+                Podcasts.Add(new TranscriptPodcastViewModel(podcast, count));
+            }
+        }
+
+        // The episode that is asked for comes first, then the one that is playing.
+        var wanted = _pendingEpisode ?? _player.CurrentEpisode;
+
+        var target = wanted is null ? null : PodcastOf(wanted);
+
+        // The podcast that was shown stays shown.
+        var restore = selected is not null
+            ? Podcasts.FirstOrDefault(p => p.Model.Id == selected)
+            : null;
+
+        // Nothing was shown yet: the first podcast is shown, so the page is not empty.
+        Syncing(() => SelectedPodcast = target ?? restore ?? Podcasts.FirstOrDefault());
+
+        OnPropertyChanged(nameof(HasPodcasts));
+    }
+
+    /// <summary>
+    /// Rebuilds the list of episodes of the selected podcast.
+    ///
+    /// The episode that is asked for comes first, then the one that is playing:
+    /// the page opens on the episode of the player, and the playback that runs
+    /// is not interrupted.
+    /// </summary>
+    private void RebuildEpisodes()
+    {
+        var selected = SelectedEpisode?.Key;
+
+        Episodes.Clear();
+
+        if (SelectedPodcast is not { } podcast)
+        {
+            OnPropertyChanged(nameof(HasEpisodes));
+            return;
+        }
+
+        foreach (var episode in podcast.Model.Episodes
+                     .Where(IsOnDisk)
+                     .OrderByDescending(e => e.PublishedAt ?? DateTimeOffset.MinValue))
+        {
+            Episodes.Add(new TranscriptEpisodeViewModel(episode, podcast.Title, podcast.Model.Id)
+            {
+                HasTranscript = _transcripts.Exists(episode),
+            });
+        }
+
+        // The episode that is asked for wins over the one that was shown before.
+        var target = FindEpisode(_pendingEpisode) ?? FindEpisode(_player.CurrentEpisode);
+
+        var restore = selected is not null
+            ? Episodes.FirstOrDefault(e => e.Key == selected)
+            : null;
+
+        // Nothing was shown yet: the newest episode is shown, so the page is not empty.
+        SelectedEpisode = target ?? restore ?? Episodes.FirstOrDefault();
+
+        if (target is not null)
+        {
+            // The episode that was asked for is shown: it does not have to be
+            // remembered any more.
+            _pendingEpisode = null;
+        }
+
+        OnPropertyChanged(nameof(HasEpisodes));
+    }
+
+    /// <summary>
+    /// True when the episode belongs on this page: its audio is on the disk, or its
+    /// transcript is. The audio can be cleaned away while the text stays — the text is
+    /// found through the path of the audio file, so the path is kept.
+    /// </summary>
+    private bool IsOnDisk(PodcastEpisode episode) =>
+        (episode.IsDownloaded && episode.LocalPath.Length > 0) || _transcripts.Exists(episode);
+
+    /// <summary>
+    /// Shows the episode that is playing. The page may not have its list yet, so the
+    /// episode is remembered until it does.
+    /// </summary>
+    public void ShowEpisode(PodcastEpisode? episode)
+    {
+        if (episode is null)
+        {
+            return;
+        }
+
+        _pendingEpisode = episode;
+        ApplyPendingEpisode();
+    }
+
+    /// <summary>
+    /// Puts the episode that was asked for into the picker.
+    ///
+    /// The list of the episodes may not be there yet — the page is opened for
+    /// the first time — so the episode is remembered until it can be put in.
+    /// </summary>
+    private void ApplyPendingEpisode()
+    {
+        if (_pendingEpisode is not { } episode)
+        {
+            return;
+        }
+
+        var row = FindEpisode(episode);
+
+        if (row is null)
+        {
+            // The episode belongs to another podcast: the picker follows it.
+            var podcast = PodcastOf(episode);
+
+            if (podcast is not null && !ReferenceEquals(podcast, SelectedPodcast))
+            {
+                Syncing(() => SelectedPodcast = podcast);
+
+                row = FindEpisode(episode);
+            }
+        }
+
+        if (row is null)
+        {
+            // The episode is not in the list — it may not be built yet. It is
+            // remembered until it is.
+            return;
+        }
+
+        _pendingEpisode = null;
+
+        Syncing(() => SelectedEpisode = row);
+    }
+
+    // -------------------------------------------------------------- helpers
+
+    /// <summary>
+    /// Runs the given action with the page in charge of the selection: the
+    /// player is left alone, because the page follows the player and does not
+    /// lead it.
+    ///
+    /// The flag is inherited by the rebuilds that follow from the action, so a
+    /// list that is rebuilt because of it does not take the playback either.
+    /// </summary>
+    private void Syncing(Action action)
+    {
+        var previous = _syncingSelection;
+        _syncingSelection = true;
+
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _syncingSelection = previous;
+        }
+    }
+
+    /// <summary>The row of the given episode in the list, or null.</summary>
+    private TranscriptEpisodeViewModel? FindEpisode(PodcastEpisode? episode)
+    {
+        if (episode is null)
+        {
+            return null;
+        }
+
+        // The podcast of the episode tells two podcasts apart when they carry
+        // the same file.
+        var podcastId = PodcastOf(episode)?.Model.Id;
+
+        return Episodes.FirstOrDefault(e =>
+            (podcastId is null || e.PodcastId == podcastId) &&
+            SameEpisode(e.Model, episode));
+    }
+
+    /// <summary>The podcast the episode belongs to, or null when it is not known.</summary>
+    private TranscriptPodcastViewModel? PodcastOf(PodcastEpisode episode)
+    {
+        // The player knows the podcast of the episode it holds.
+        if (ReferenceEquals(episode, _player.CurrentEpisode) && _player.CurrentPodcastId.Length > 0)
+        {
+            var known = Podcasts.FirstOrDefault(p => p.Model.Id == _player.CurrentPodcastId);
+
+            if (known is not null)
+            {
+                return known;
+            }
+        }
+
+        // Otherwise the podcast that owns the file of the episode.
+        return Podcasts.FirstOrDefault(p => Owns(p, episode));
+    }
+
+    /// <summary>True when the podcast owns the given episode.</summary>
+    private static bool Owns(TranscriptPodcastViewModel podcast, PodcastEpisode episode) =>
+        podcast.Model.Episodes.Any(e => SameEpisode(e, episode));
+
+    /// <summary>
+    /// True when two episodes are the same one: the same file, or — when the
+    /// file was cleaned away — the same episode of the same podcast.
+    /// </summary>
+    private static bool SameEpisode(PodcastEpisode left, PodcastEpisode right)
+    {
+        if (left.LocalPath.Length > 0 && right.LocalPath.Length > 0)
+        {
+            return string.Equals(left.LocalPath, right.LocalPath, StringComparison.Ordinal);
+        }
+
+        return string.Equals(left.Id, right.Id, StringComparison.Ordinal) &&
+               string.Equals(left.AudioUrl, right.AudioUrl, StringComparison.Ordinal);
+    }
+
+    // ------------------------------------------------------- following the play
+
+    /// <summary>
+    /// Shows the episode that plays, when it is not the one that is shown.
+    ///
+    /// The picker follows the player — but only when the player changed the
+    /// episode. A choice of the user in the picker is not overruled: the picker
+    /// clears itself while it is rebuilt, and that is not a choice.
+    /// </summary>
+    private void FollowPlayer()
+    {
+        if (_player.CurrentEpisode is { } episode && !IsSameEpisode(episode, SelectedEpisode))
+        {
+            ShowEpisode(episode);
+        }
+
+        UpdateCurrentSegment();
+    }
+
+    /// <summary>
+    /// Marks the segment the playback is at and asks the panes to follow it.
+    /// </summary>
+    private void UpdateCurrentSegment()
+    {
+        var segment = SegmentAt(_player.DisplayPosition);
+
+        if (ReferenceEquals(segment, _currentSegment))
+        {
+            return;
+        }
+
+        if (_currentSegment is not null)
+        {
+            _currentSegment.IsCurrent = false;
+        }
+
+        _currentSegment = segment;
+
+        if (segment is not null)
+        {
+            segment.IsCurrent = true;
+        }
+
+        if (segment is not null && AutoScroll)
+        {
+            SegmentChanged?.Invoke(this, segment);
+        }
+    }
+
+    /// <summary>
+    /// The segment the position falls into: the last one that had begun. A pause
+    /// between two segments therefore keeps the line that was being spoken
+    /// marked, instead of dropping the mark for a moment.
+    /// </summary>
+    private TranscriptSegmentViewModel? SegmentAt(TimeSpan position)
+    {
+        TranscriptSegmentViewModel? current = null;
+
+        foreach (var segment in Segments)
+        {
+            if (segment.Model.Start > position)
+            {
+                break;
+            }
+
+            current = segment;
+        }
+
+        return current;
+    }
+
+    /// <summary>True when the episode is the one that is shown.</summary>
+    private static bool IsSameEpisode(PodcastEpisode episode, TranscriptEpisodeViewModel? row) =>
+        row is not null && SameEpisode(row.Model, episode);
+
+    /// <summary>Raised when the playback moved on to another segment.</summary>
+    public event EventHandler<TranscriptSegmentViewModel>? SegmentChanged;
+
+    /// <summary>Reads the transcript of the episode and puts it on the page.</summary>
+    private void LoadSegments(TranscriptEpisodeViewModel? row)
+    {
+        Segments.Clear();
+
+        if (row is not null)
+        {
+            foreach (var segment in _transcripts.Load(row.Model))
+            {
+                var line = new TranscriptSegmentViewModel(segment);
+
+                // The rows carry the size of the text, so they all look the same.
+                line.SetFontSize(FontSize);
+
+                Segments.Add(line);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasSegments));
+        OnPropertyChanged(nameof(CanTranslate));
+        OnPropertyChanged(nameof(SegmentCount));
+        OnPropertyChanged(nameof(SegmentCountText));
+        OnPropertyChanged(nameof(StatsText));
+        OnPropertyChanged(nameof(TranslationStateText));
+    }
+
+    // ---------------------------------------------------------- transcribing
+
+    /// <summary>
+    /// Transcribes the selected episode: the audio is converted into the format
+    /// Whisper.net reads, and the model writes the transcript.
+    /// </summary>
+    [RelayCommand]
+    private async Task TranscribeAsync()
+    {
+        if (SelectedEpisode is not { } row || IsBusy)
+        {
+            return;
+        }
+
+        var model = WhisperModelService.Find(SettingsService.WhisperModel);
+        if (model is null || !_models.IsDownloaded(model))
+        {
+            StatusMessage = LocalizationService.Translate("L.Transcript.NoModel");
+            return;
+        }
+
+        if (!_converter.IsAvailable)
+        {
+            StatusMessage = LocalizationService.Translate("L.Transcript.NoConverter");
+            return;
+        }
+
+        // The kind of the work is known before the work starts: the page shows
+        // the runtime of the transcription, not the interface of a translation.
+        IsTranscribing = true;
+        IsBusy = true;
+        Progress = 0;
+        StatusMessage = LocalizationService.Format("L.Transcript.Transcribing", row.Title);
+
+        _cancellation = new CancellationTokenSource();
+
+        // The converted file is big, so it goes to the temporary folder.
+        var wave = Path.Combine(Path.GetTempPath(), $"tinypod-{Guid.NewGuid():N}.wav");
+
+        try
+        {
+            await _converter.ConvertAsync(row.Model.LocalPath, wave, _cancellation.Token);
+
+            // Created on the UI thread, so the progress is reported back onto it.
+            var progress = new Progress<double>(value => Progress = value);
+
+            // Whisper.net does its work on the thread it is called from, and that takes
+            // minutes — so it runs on the thread pool and the window stays alive.
+            var segments = await Task.Run(() => _transcriber.TranscribeAsync(
+                model, wave, WhisperLanguage(), progress, _cancellation.Token));
+
+            _transcripts.Save(row.Model, segments);
+
+            row.Model.IsTranscribed = true;
+            row.HasTranscript = true;
+
+            LoadSegments(row);
+
+            // The runtime is only known once a model has been loaded.
+            NotifyRuntime();
+
+            StatusMessage = LocalizationService.Format("L.Transcript.Transcribed", segments.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = LocalizationService.Translate("L.Transcript.Cancelled");
+        }
+        catch (Exception ex) when (ex is ModelException or AudioConversionException
+                                       or IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = ex.Message;
+        }
+        finally
+        {
+            IsTranscribing = false;
+            IsBusy = false;
+            TryDelete(wave);
+        }
+    }
+
+    /// <summary>Stops the work that is running.</summary>
+    [RelayCommand]
+    private void Cancel() => _cancellation.Cancel();
+
+    // ----------------------------------------------------------- translating
+
+    /// <summary>Translates the transcript of the selected episode.</summary>
+    [RelayCommand]
+    private async Task TranslateAsync()
+    {
+        if (SelectedEpisode is not { } row || !HasSegments || IsBusy)
+        {
+            return;
+        }
+
+        var language = TranslationLanguages.NameOf(SettingsService.TranslationTargetLanguage);
+
+        if (SettingsService.TranslationApiKey.Length == 0)
+        {
+            StatusMessage = LocalizationService.Translate("L.Translation.MissingConfig");
+            return;
+        }
+
+        IsBusy = true;
+        Progress = 0;
+        StatusMessage = LocalizationService.Translate("L.Transcript.Translating");
+
+        _cancellation = new CancellationTokenSource();
+
+        try
+        {
+            // The rows on the page hold the transcript, so they are the ones that
+            // are translated and the ones that are written back.
+            var rows = Segments.ToList();
+            var models = rows.Select(r => r.Model).ToList();
+
+            var progress = new Progress<double>(value => Progress = value);
+
+            await _translator.TranslateAsync(models, language, progress, _cancellation.Token);
+
+            // The translator puts the translation into the model of the row, so the
+            // rows are read again: their setter sees the value that is already
+            // there and would not tell the pane about it.
+            foreach (var line in rows)
+            {
+                line.Refresh();
+            }
+
+            _transcripts.Save(row.Model, models);
+
+            row.Model.IsTranslated = true;
+            row.IsTranslated = true;
+
+            OnPropertyChanged(nameof(TranslationStateText));
+
+            StatusMessage = LocalizationService.Translate("L.Transcript.Translated");
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = LocalizationService.Translate("L.Transcript.Cancelled");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                       or TranslationException)
+        {
+            StatusMessage = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // -------------------------------------------------------------- helpers
+
+    /// <summary>Tells the view that the runtime of the transcription is known.</summary>
+    private void NotifyRuntime()
+    {
+        OnPropertyChanged(nameof(RuntimeInfoText));
+        OnPropertyChanged(nameof(HasRuntime));
+    }
+
+    /// <summary>The language Whisper.net is told about, or null when it detects it.</summary>
+    private static string? WhisperLanguage()
+    {
+        var language = SettingsService.AudioLanguage;
+        return language == "auto" ? null : language;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A temporary file that stays behind is not worth a complaint.
+        }
+    }
+}

@@ -1,0 +1,207 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="using:tinypod"
+        mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="800"
+        x:Class="tinypod.MainWindow"
+        x:DataType="local:App"
+        Title="tinypod"
+        Width="1240" Height="800" MinWidth="1000" MinHeight="620"
+        FontFamily="Inter, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, WenQuanYi Zen Hei, DejaVu Sans"
+        Background="{DynamicResource AppBgBrush}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid RowDefinitions="*,Auto">
+
+        <!-- ============================ Body ============================ -->
+        <Grid Grid.Row="0" ColumnDefinitions="238,*">
+
+            <!-- ====================== Sidebar ====================== -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource SidebarBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,*,Auto">
+
+                    <!-- Logo -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="16,18,16,22" Spacing="10">
+                        <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource AccentBrush}">
+                            <PathIcon Data="{StaticResource IconLogo}"
+                                      Width="16" Height="16"
+                                      Foreground="#FFFFFF"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="tinypod" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Nav -->
+                    <StackPanel Grid.Row="1" Margin="10,0" Spacing="2">
+                        <TextBlock Text="{DynamicResource L.Nav.Primary}" Classes="faint" Margin="10,0,0,8"/>
+
+                        <ToggleButton Click="OnNavClick" Name="NavSubscriptions" Tag="subscriptions" IsChecked="True" Classes="nav">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Grid.Column="0" Text="▤" Classes="navIcon"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.Subscriptions}" Classes="navLabel"/>
+                            </Grid>
+                        </ToggleButton>
+
+                        <ToggleButton Click="OnNavClick" Name="NavManage" Tag="manage" Classes="nav">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Grid.Column="0" Text="☰" Classes="navIcon"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.Manage}" Classes="navLabel"/>
+                            </Grid>
+                        </ToggleButton>
+
+                        <ToggleButton Click="OnNavClick" Name="NavHistory" Tag="history" Classes="nav">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Grid.Column="0" Text="◷" Classes="navIcon"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.History}" Classes="navLabel"/>
+                            </Grid>
+                        </ToggleButton>
+
+                        <ToggleButton Click="OnNavClick" Name="NavSettings" Tag="settings" Classes="nav">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Grid.Column="0" Text="⚙" Classes="navIcon"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.Settings}" Classes="navLabel"/>
+                            </Grid>
+                        </ToggleButton>
+
+                        <TextBlock Text="{DynamicResource L.Nav.Tools}" Classes="faint" Margin="10,18,0,8"/>
+
+                        <ToggleButton Click="OnNavClick" Name="NavTranscript" Tag="transcript" Classes="nav">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <TextBlock Grid.Column="0" Text="Aa" Classes="navIcon"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.Transcript}" Classes="navLabel"/>
+                                <Border Grid.Column="2" Classes="pill accent" Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="3" Classes="pill"/>
+                                </Border>
+                            </Grid>
+                        </ToggleButton>
+
+                        <ToggleButton Click="OnNavClick" Name="NavBatch" Tag="batch" Classes="nav">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <TextBlock Grid.Column="0" Text="≡" Classes="navIcon"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.Batch}" Classes="navLabel"/>
+                            </Grid>
+                        </ToggleButton>
+                    </StackPanel>
+
+                    <!-- Footer stats -->
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,12">
+                        <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Sidebar.Podcasts}" Classes="meta"/>
+                                <TextBlock Grid.Column="1" Text="{Binding SubscriptionsViewModel.PodcastCount}" Classes="meta" FontWeight="SemiBold"/>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Sidebar.Pending}" Classes="meta"/>
+                                <TextBlock Grid.Column="1" Text="8" Classes="meta" FontWeight="SemiBold"/>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Sidebar.TranslatedHours}" Classes="meta"/>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Sidebar.HoursValue}" Classes="meta" FontWeight="SemiBold"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ====================== Page host ====================== -->
+            <ContentControl Grid.Column="1" x:Name="PageHost" Background="{DynamicResource AppBgBrush}"/>
+        </Grid>
+
+        <!-- ============================ Player bar ============================ -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="238,Auto,*,Auto" Height="66">
+
+                <!-- Now playing -->
+                <Grid Grid.Column="0" ColumnDefinitions="Auto,*" Margin="16,0" Height="38">
+                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="7" Background="{DynamicResource AccentBrush}">
+                        <TextBlock Text="{Binding PlayerViewModel.NowPlayingInitial}" Foreground="#FFFFFF" FontSize="14" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center" Spacing="2" ClipToBounds="True">
+                        <TextBlock Text="{Binding PlayerViewModel.NowPlayingTitle}" Classes="itemTitle" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding PlayerViewModel.NowPlayingPodcast}" Classes="meta" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Transport controls -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="iconOnly" Width="46" Command="{Binding PlayerViewModel.BackCommand}"
+                            AutomationProperties.Name="{DynamicResource L.Player.Back}">
+                        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <PathIcon Data="{StaticResource IconRewind}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"
+                                      VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding PlayerViewModel.SkipSecondsText}" FontSize="10"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AccentBrush}">
+                        <Button Classes="iconOnly" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF"
+                                Command="{Binding PlayerViewModel.TogglePlayPauseCommand}"
+                                AutomationProperties.Name="{DynamicResource L.Player.PlayPause}"
+                                Width="38" Height="38" CornerRadius="19" Padding="0">
+                            <Panel>
+                                <PathIcon Data="{StaticResource IconPause}" Width="16" Height="16" Foreground="#FFFFFF"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          IsVisible="{Binding PlayerViewModel.IsPlaying}"/>
+                                <PathIcon Data="{StaticResource IconPlay}" Width="16" Height="16" Foreground="#FFFFFF"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          IsVisible="{Binding !PlayerViewModel.IsPlaying}"/>
+                            </Panel>
+                        </Button>
+                    </Border>
+                    <Button Classes="iconOnly" Width="46" Command="{Binding PlayerViewModel.ForwardCommand}"
+                            AutomationProperties.Name="{DynamicResource L.Player.Forward}">
+                        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <PathIcon Data="{StaticResource IconForward}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"
+                                      VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding PlayerViewModel.SkipSecondsText}" FontSize="10"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <!-- Seek -->
+                <StackPanel Grid.Column="2" Margin="24,0" VerticalAlignment="Center" Spacing="5">
+                    <Grid x:Name="SeekTrack" Height="14"
+                          SizeChanged="OnSeekTrackSizeChanged"
+                          PointerPressed="OnSeekPressed"
+                          PointerMoved="OnSeekMoved"
+                          PointerReleased="OnSeekReleased">
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource TrackBrush}" VerticalAlignment="Center"/>
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}"
+                                HorizontalAlignment="Left" VerticalAlignment="Center"
+                                Width="{Binding PlayerViewModel.ProgressWidth}"
+                                IsVisible="{Binding PlayerViewModel.HasEpisode}">
+                            <Ellipse Width="12" Height="12" Fill="{DynamicResource AccentBrush}"
+                                     HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-6,0"/>
+                        </Border>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding PlayerViewModel.PositionText}" Classes="faint"/>
+                        <TextBlock Grid.Column="1" Text="{Binding PlayerViewModel.DurationText}" Classes="faint" Margin="0,0,14,0"/>
+                        <TextBlock Grid.Column="2" Text="1.0x" Classes="faint"/>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Actions -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,18,0" Spacing="6" VerticalAlignment="Center">
+                    <!-- The button leads to the transcript of the episode that is
+                         playing, so it is only there when one is playing. -->
+                    <Button Click="OnOpenTranscript" Classes="ghost" Content="{DynamicResource L.Player.Transcript}" Padding="12,6" FontSize="12"
+                            IsEnabled="{Binding PlayerViewModel.HasEpisode}"
+                            AutomationProperties.Name="{DynamicResource L.Player.Transcript}"/>
+                    <Button Classes="iconOnly" AutomationProperties.Name="{DynamicResource L.Player.More}">
+                        <PathIcon Data="{StaticResource IconDots}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
