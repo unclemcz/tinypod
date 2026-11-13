@@ -154,6 +154,11 @@ public partial class App : Application
             // goes, so the episode would keep playing in the background. It is
             // stopped here, when the app is on its way out.
             desktop.Exit += (_, _) => Player.Dispose();
+
+            // The model of the transcription stays in memory while the app runs,
+            // so that a batch of episodes does not read it from the disk again
+            // and again. It gives the memory back when the app goes.
+            desktop.Exit += (_, _) => Transcriber.Dispose();
         }
 
         // The runtime stops the app when it is told to (a signal, the end of

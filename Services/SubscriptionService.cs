@@ -90,7 +90,12 @@ public sealed class SubscriptionService
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
-        await _store.SaveAsync(_subscriptions, ct);
+        // A copy of the list: the store writes it while the work goes on — the
+        // batch page writes the store from several episodes at once — and the
+        // list must not change under it.
+        var copy = _subscriptions.ToList();
+
+        await _store.SaveAsync(copy, ct);
     }
 
     /// <summary>True when a feed address is already subscribed to.</summary>

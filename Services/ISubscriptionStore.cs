@@ -21,6 +21,11 @@ public sealed class JsonSubscriptionStore : ISubscriptionStore
 
     private readonly string _path;
 
+    // Only one write at a time: the temporary file has a fixed name, and two
+    // writers would put their content into the same file. The batch page
+    // writes the store from several episodes at once.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
     public JsonSubscriptionStore(string? path = null)
     {
         _path = path ?? DefaultPath();
@@ -62,13 +67,21 @@ public sealed class JsonSubscriptionStore : ISubscriptionStore
             Directory.CreateDirectory(directory);
         }
 
-        // Write to a temporary file first so a crash mid-write cannot corrupt the store.
-        var temporary = _path + ".tmp";
-        await using (var stream = File.Create(temporary))
+        await _gate.WaitAsync(ct);
+        try
         {
-            await JsonSerializer.SerializeAsync(stream, subscriptions, Options, ct);
-        }
+            // Write to a temporary file first so a crash mid-write cannot corrupt the store.
+            var temporary = _path + ".tmp";
+            await using (var stream = File.Create(temporary))
+            {
+                await JsonSerializer.SerializeAsync(stream, subscriptions, Options, ct);
+            }
 
-        File.Move(temporary, _path, overwrite: true);
+            File.Move(temporary, _path, overwrite: true);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 }

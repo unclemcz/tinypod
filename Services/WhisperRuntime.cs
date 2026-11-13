@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using Whisper.net.LibraryLoader;
 
 namespace tinypod.Services;
 
@@ -52,6 +53,77 @@ public static class WhisperRuntime
     public static string LoadedLibrary { get; private set; } = string.Empty;
 
     /// <summary>
+    /// True when the transcription runs on the CPU build of whisper.cpp — the
+    /// one that uses the whole processor.
+    ///
+    /// It is only known after the first model has been loaded.
+    /// </summary>
+    public static bool IsCpu => LoadedLibrary is "Cpu" or "CpuNoAvx";
+
+    /// <summary>
+    /// True when the app carries the CUDA build of whisper.cpp.
+    ///
+    /// The card and its runtime are not enough: the library that carries the
+    /// build has to be in the app as well, or the loader of Whisper.net cannot
+    /// pick it and the transcription runs on the processor even though the
+    /// card is there.
+    ///
+    /// The library is looked for where the loader of Whisper.net looks for it:
+    /// <c>runtimes/cuda/&lt;rid&gt;</c> and <c>runtimes/cuda12/&lt;rid&gt;</c>.
+    /// </summary>
+    public static bool HasCudaBackend
+    {
+        get
+        {
+            if (_hasCudaBackend is not null)
+            {
+                return _hasCudaBackend.Value;
+            }
+
+            _hasCudaBackend = LookForCudaBackend();
+
+            return _hasCudaBackend.Value;
+        }
+    }
+
+    /// <summary>The answer of the search for the CUDA build; it is looked for once.</summary>
+    private static bool? _hasCudaBackend;
+
+    /// <summary>Looks for the library that carries the CUDA build.</summary>
+    private static bool LookForCudaBackend()
+    {
+        var rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+        var root = Path.Combine(AppContext.BaseDirectory, "runtimes");
+
+        foreach (var backend in new[] { "cuda", "cuda12" })
+        {
+            var directory = Path.Combine(root, backend, rid);
+
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            try
+            {
+                // The name of the library is not the same on every platform:
+                // it carries the name of the backend in it.
+                if (Directory.EnumerateFiles(directory).Any(
+                        file => Path.GetFileName(file).Contains("cuda", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A folder that cannot be read is a folder without a build.
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Raised when the runtime that is used has become known: the model has
     /// been loaded, and the loader of Whisper.net has picked the runtime for
     /// it. The name of the runtime is the one of the interface.
@@ -82,7 +154,7 @@ public static class WhisperRuntime
                 return NameOf(LoadedLibrary);
             }
 
-            if (_cudaMajor > 0)
+            if (_cudaMajor > 0 && HasCudaBackend)
             {
                 return _cudaMajor >= 13 ? "CUDA" : $"CUDA {_cudaMajor}";
             }
@@ -118,6 +190,11 @@ public static class WhisperRuntime
 
         _prepared = true;
 
+        // The order the runtimes are tried in is set before the model is loaded:
+        // the loader of Whisper.net walks the list and takes the first one it
+        // can load.
+        ChooseRuntime();
+
         // The runtime of the driver first: a driver of CUDA 12 cannot run the
         // runtime of CUDA 13, and the other way round it can.
         var driver = DriverCudaVersion();
@@ -136,6 +213,64 @@ public static class WhisperRuntime
             }
         }
     }
+
+    /// <summary>
+    /// Sets the order the runtimes are tried in.
+    ///
+    /// CUDA comes first — it is the only one of them that is worth the card.
+    /// The CPU build comes next, and it is the one that uses the whole
+    /// processor.
+    ///
+    /// The Vulkan build is deliberately not in the list. It runs on the *first*
+    /// graphics device of the machine, which on a laptop is the integrated one,
+    /// and it is slower than the CPU build besides: five minutes of audio took
+    /// 18.9 s on the Vulkan build of an i7-12800HX and 13.5 s on the CPU build
+    /// of the same machine — and the processor stood idle through the first one
+    /// (0.5 of its 24 threads were busy), because the work sat on the graphics
+    /// chip.
+    /// </summary>
+    private static void ChooseRuntime()
+    {
+        var order = new List<RuntimeLibrary>
+        {
+            RuntimeLibrary.Cuda,
+            RuntimeLibrary.Cuda12,
+        };
+
+        // The CoreML build is the fast one on a Mac: it uses the neural engine
+        // of the machine.
+        if (OperatingSystem.IsMacOS())
+        {
+            order.Add(RuntimeLibrary.CoreML);
+        }
+
+        // The CPU build is the one that uses the whole processor. It is last,
+        // so it is only used when there is nothing better.
+        order.Add(RuntimeLibrary.Cpu);
+        order.Add(RuntimeLibrary.CpuNoAvx);
+
+        RuntimeOptions.RuntimeLibraryOrder = order;
+    }
+
+    /// <summary>
+    /// The number of threads the transcription runs on.
+    ///
+    /// The CPU build of whisper.cpp does its work in two parts. The encoder is
+    /// a big matrix multiplication and uses every thread. The decoder works on
+    /// one token at a time and does not — the more threads there are, the
+    /// smaller the share of each of them becomes.
+    ///
+    /// More threads than that do not make it faster and cost a lot: the
+    /// threads of ggml spin while they wait, and they take the cycles away
+    /// from the threads that work. On a machine with 16 cores and 24 threads,
+    /// five minutes of audio took 17.9 s with 4 threads, 13.9 s with 8,
+    /// 15.9 s with 16 and 20.9 s with 23 — while the 23 threads burned 282 s
+    /// of processor time to do it.
+    ///
+    /// Half of the processors, and never more than 8, is the sweet spot.
+    /// </summary>
+    public static int ThreadCount =>
+        Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
 
     /// <summary>
     /// Remembers which runtime Whisper.net picked, so the page can show it.

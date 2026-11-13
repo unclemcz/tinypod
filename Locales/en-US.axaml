@@ -300,6 +300,7 @@
     <x:String x:Key="L.Transcript.EngineInfo">Engine: {0} · {1}</x:String>
     <x:String x:Key="L.Transcript.Runtime">Runs on {0}</x:String>
     <x:String x:Key="L.Transcript.RuntimeMissing">No CUDA runtime found — the GPU will not be used</x:String>
+    <x:String x:Key="L.Transcript.RuntimeNoBuild">The GPU is there, but the app carries no CUDA build — the processor does the work</x:String>
     <x:String x:Key="L.Transcript.FontLarger">Larger text</x:String>
     <x:String x:Key="L.Transcript.FontSmaller">Smaller text</x:String>
     <x:String x:Key="L.Transcript.NoConverter">ffmpeg is not installed on this machine, so the audio cannot be converted.</x:String>

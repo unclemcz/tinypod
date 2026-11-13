@@ -94,45 +94,165 @@ public sealed class BatchService
         IProgress<BatchProgress>? progress,
         CancellationToken ct)
     {
-        foreach (var item in items)
-        {
-            ct.ThrowIfCancellationRequested();
+        // The progress is reported from the thread of the work, so it has to be
+        // put back onto the thread of the interface. The thread is taken here,
+        // while the work still runs on it — the work itself runs on the pool.
+        var context = SynchronizationContext.Current;
 
+        if (transcribe)
+        {
+            await TranscribeAllAsync(items, translate, progress, context, ct);
+        }
+
+        if (translate)
+        {
+            foreach (var item in items)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                try
+                {
+                    await TranslateAsync(item, progress, context, ct);
+                    progress?.Report(new BatchProgress(item, BatchStage.Done, 1, null));
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    progress?.Report(new BatchProgress(item, BatchStage.Failed, 0, ex.Message));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Transcribes the episodes. Several of them run at the same time: one
+    /// transcription of the CPU build uses only a part of the machine — the
+    /// decoder of whisper.cpp works on one token at a time — and the parts of
+    /// it that stand idle are used by the next one.
+    ///
+    /// The translation is not part of this: the transcripts are translated one
+    /// after the other, so the number of requests on their way to the API
+    /// stays the one of the settings.
+    /// </summary>
+    private async Task TranscribeAllAsync(
+        IReadOnlyList<BatchItem> items,
+        bool translate,
+        IProgress<BatchProgress>? progress,
+        SynchronizationContext? context,
+        CancellationToken ct)
+    {
+        var model = WhisperModelService.Find(SettingsService.WhisperModel);
+
+        // The model is loaded before the work starts: the runtime is known then,
+        // and it decides how many transcriptions run at the same time. The
+        // model stays in memory afterwards, so the episodes that follow do not
+        // read it from the disk again.
+        if (model is not null)
+        {
             try
             {
-                if (transcribe)
-                {
-                    await TranscribeAsync(item, progress, ct);
-                }
-
-                if (translate && item.Episode.IsTranscribed)
-                {
-                    await TranslateAsync(item, progress, ct);
-                }
-
-                progress?.Report(new BatchProgress(item, BatchStage.Done, 1, null));
+                await _transcriber.PrepareAsync(model, ct);
             }
             catch (OperationCanceledException)
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                progress?.Report(new BatchProgress(item, BatchStage.Failed, 0, ex.Message));
+                // The failure belongs to every episode, and it is reported by
+                // the work on the episode itself.
             }
+        }
+
+        var workers = Math.Max(1, _transcriber.Parallelism);
+        using var limit = new SemaphoreSlim(workers);
+        var tasks = new List<Task>(items.Count);
+
+        foreach (var item in items)
+        {
+            tasks.Add(Task.Run(async () =>
+            {
+                await limit.WaitAsync(ct);
+
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    await TranscribeAsync(item, progress, context, ct, reportDone: !translate);
+                }
+                finally
+                {
+                    limit.Release();
+                }
+            }));
+        }
+
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ct);
+        }
+        catch (Exception)
+        {
+            // Every episode reports its own failure, so there is nothing left
+            // to report here.
+        }
+    }
+
+    /// <summary>
+    /// Downloads the episode when it is not on the disk and transcribes it. An
+    /// episode that fails does not stop the ones that run beside it: the
+    /// failure is reported for that episode alone.
+    /// </summary>
+    private async Task TranscribeAsync(
+        BatchItem item,
+        IProgress<BatchProgress>? progress,
+        SynchronizationContext? context,
+        CancellationToken ct,
+        bool reportDone)
+    {
+        try
+        {
+            await TranscribeEpisodeAsync(item, progress, context, ct);
+
+            if (reportDone)
+            {
+                progress?.Report(new BatchProgress(item, BatchStage.Done, 1, null));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            progress?.Report(new BatchProgress(item, BatchStage.Failed, 0, ex.Message));
         }
     }
 
     /// <summary>Downloads the episode when it is not on the disk and transcribes it.</summary>
-    private async Task TranscribeAsync(
-        BatchItem item, IProgress<BatchProgress>? progress, CancellationToken ct)
+    private async Task TranscribeEpisodeAsync(
+        BatchItem item,
+        IProgress<BatchProgress>? progress,
+        SynchronizationContext? context,
+        CancellationToken ct)
     {
         if (!IsOnDisk(item.Episode))
         {
             // The audio has to be on the disk before it can be transcribed.
             progress?.Report(new BatchProgress(item, BatchStage.Downloading, 0, null));
 
-            var download = new Progress<double>(value =>
+            var download = OnInterface(context, value =>
                 progress?.Report(new BatchProgress(item, BatchStage.Downloading, value, null)));
 
             var path = await _downloads.DownloadAsync(
@@ -173,7 +293,7 @@ public sealed class BatchService
         {
             await _converter.ConvertAsync(item.Episode.LocalPath, wave, ct);
 
-            var transcription = new Progress<double>(value =>
+            var transcription = OnInterface(context, value =>
                 progress?.Report(new BatchProgress(item, BatchStage.Transcribing, value, null)));
 
             var segments = await Task.Run(() => _transcriber.TranscribeAsync(
@@ -190,9 +310,38 @@ public sealed class BatchService
         }
     }
 
+    /// <summary>
+    /// The progress of one episode, put back onto the thread of the interface.
+    /// The work runs on the pool, and the interface is not there.
+    /// </summary>
+    private static IProgress<double> OnInterface(SynchronizationContext? context, Action<double> handler) =>
+        new InterfaceProgress(context, handler);
+
+    /// <summary>
+    /// Reports the progress of the work on the thread of the interface. The
+    /// work itself runs on the pool, and the interface is not there.
+    /// </summary>
+    private sealed class InterfaceProgress(SynchronizationContext? context, Action<double> handler)
+        : IProgress<double>
+    {
+        public void Report(double value)
+        {
+            if (context is null)
+            {
+                handler(value);
+                return;
+            }
+
+            context.Post(_ => handler(value), null);
+        }
+    }
+
     /// <summary>Translates the transcript of the episode.</summary>
     private async Task TranslateAsync(
-        BatchItem item, IProgress<BatchProgress>? progress, CancellationToken ct)
+        BatchItem item,
+        IProgress<BatchProgress>? progress,
+        SynchronizationContext? context,
+        CancellationToken ct)
     {
         // An episode that is not transcribed cannot be translated.
         if (!item.Episode.IsTranscribed)
@@ -209,7 +358,7 @@ public sealed class BatchService
 
         progress?.Report(new BatchProgress(item, BatchStage.Translating, 0, null));
 
-        var translation = new Progress<double>(value =>
+        var translation = OnInterface(context, value =>
             progress?.Report(new BatchProgress(item, BatchStage.Translating, value, null)));
 
         await _translator.TranslateAsync(

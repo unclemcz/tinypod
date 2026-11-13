@@ -300,6 +300,7 @@
     <x:String x:Key="L.Transcript.EngineInfo">转写引擎：{0} · {1}</x:String>
     <x:String x:Key="L.Transcript.Runtime">运行在 {0}</x:String>
     <x:String x:Key="L.Transcript.RuntimeMissing">未找到 CUDA 运行时，转写将不使用显卡</x:String>
+    <x:String x:Key="L.Transcript.RuntimeNoBuild">显卡可用，但应用未包含 CUDA 组件，转写将由处理器完成</x:String>
     <x:String x:Key="L.Transcript.FontLarger">放大字号</x:String>
     <x:String x:Key="L.Transcript.FontSmaller">缩小字号</x:String>
     <x:String x:Key="L.Transcript.NoConverter">这台机器上没有安装 ffmpeg，无法把音频转成 Whisper 能读的格式。</x:String>

@@ -335,9 +335,19 @@ public sealed partial class TranscriptViewModel : ObservableObject
             // The driver of NVIDIA is installed but the CUDA runtime is not: the
             // transcription falls back to a much slower path, and the user
             // should hear about it.
-            return WhisperRuntime.HasDriver
-                ? LocalizationService.Translate("L.Transcript.RuntimeMissing")
-                : string.Empty;
+            if (WhisperRuntime.HasDriver && !WhisperRuntime.CudaAvailable)
+            {
+                return LocalizationService.Translate("L.Transcript.RuntimeMissing");
+            }
+
+            // The card and its runtime are there, but the app carries no CUDA
+            // build of whisper.cpp: the transcription runs on the processor.
+            if (WhisperRuntime.HasDriver && WhisperRuntime.CudaAvailable && !WhisperRuntime.HasCudaBackend)
+            {
+                return LocalizationService.Translate("L.Transcript.RuntimeNoBuild");
+            }
+
+            return string.Empty;
         }
     }
 
