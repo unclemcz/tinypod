@@ -32,6 +32,51 @@ public partial class TranscriptPage : UserControl
     /// </summary>
     private bool _pageScroll;
 
+    /// <summary>
+    /// When a scroll of the page was last asked for, in the ticks of
+    /// <see cref="Environment.TickCount64"/>; the scrolls that follow it are the
+    /// page's own for a short while.
+    ///
+    /// The panes are virtualized, so a scroll of the page makes the rows around
+    /// the new place — and the offset the scroll viewer settles on is not the one
+    /// the page asked for, and it arrives a layout or two later (`ScrollIntoView`
+    /// scrolls when the row is made, not when it is asked for). The scrolls of
+    /// that moment belong to the page; without the window the playback would put
+    /// the follow off with its own scrolling.
+    /// </summary>
+    private long _pageScrollUntil;
+
+    /// <summary>
+    /// How long the scrolls that follow a scroll of the page are taken for the
+    /// page's own. Long enough for the rows of a virtualized list to be made and
+    /// for the offset to settle; short enough that a wheel of the user is not
+    /// missed — the playback scrolls once every few seconds.
+    /// </summary>
+    private const long PageScrollGrace = 300;
+
+    /// <summary>
+    /// True while the layout is putting the panes in place: the page was shown
+    /// again, another episode was loaded, the content was rebuilt. The scroll
+    /// events of that moment are the layout's, not the user's.
+    ///
+    /// A page that comes back puts the panes back at the top — the items are
+    /// made again, and the scroll viewer starts at the beginning. That scroll
+    /// carries no extent change (the content is as long as it was), so the
+    /// guards below do not know it, and it used to be taken for a scroll of the
+    /// user: the follow was put off and the checkbox was found unchecked every
+    /// time the page was shown again.
+    /// </summary>
+    private bool _settling;
+
+    /// <summary>True while the layout update that ends the settle waits.</summary>
+    private bool _settlePending;
+
+    /// <summary>True when the settle ends by putting the panes on the playback.</summary>
+    private bool _scrollWhenSettled;
+
+    /// <summary>True while the page is not on screen: nothing it does is the user's.</summary>
+    private bool _detached;
+
     public TranscriptPage()
     {
         InitializeComponent();
@@ -49,12 +94,10 @@ public partial class TranscriptPage : UserControl
             }
             else if (e.PropertyName == nameof(TranscriptViewModel.SelectedEpisode))
             {
-                // Another transcript is shown: the panes belong to the playback
-                // again, and they start at the top of it.
-                _originalTakenOver = false;
-                _translationTakenOver = false;
-                _originalOffset = double.NaN;
-                _translationOffset = double.NaN;
+                // Another transcript is shown: the content is made again, so the
+                // layout moves the panes. That is not a scroll of the user — the
+                // panes belong to the playback again once the layout is done.
+                Settle(scrollToPlayback: false);
             }
             else if (e.PropertyName == nameof(TranscriptViewModel.FontSize))
             {
@@ -87,29 +130,66 @@ public partial class TranscriptPage : UserControl
     {
         base.OnAttachedToVisualTree(e);
 
+        _detached = false;
+
         // The list of episodes is read every time the page is shown: a download that
         // finished in the meantime belongs in it.
         _ = _viewModel.InitialiseAsync();
 
-        // The panes have no height until the page is laid out, so the first scroll
-        // has to wait for that: the page would otherwise open at the top of the
-        // transcript, even when the playback is already in the middle of it.
-        LayoutUpdated += OnFirstLayout;
+        // The content is built again and the panes are put back at the top, and
+        // they have no height until the page is laid out. The scrolls of that
+        // moment are the layout's; the panes are put on the playback afterwards,
+        // or the page would open at the top of the transcript even when the
+        // playback is already in the middle of it.
+        Settle(scrollToPlayback: true);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+
+        // The page is being taken apart: a scroll of that moment is not the user's
+        // and must not take the follow of the playback away while the page is gone.
+        _detached = true;
     }
 
     /// <summary>
-    /// Scrolls the panes to the segment the playback is at, as soon as they have
-    /// a height. It runs once: after that the playback itself moves them.
+    /// Holds the scrolls of the page back until the layout has put the panes in
+    /// place, then hands them to the playback again.
+    ///
+    /// The settle ends with the layout update that follows it — the one that
+    /// carries the new content. The offset of a pane is not known while the
+    /// content is made again: a scroll of that moment cannot be told from the
+    /// user's by where it lands, so it is simply not the user's.
     /// </summary>
-    private void OnFirstLayout(object? sender, EventArgs e)
+    private void Settle(bool scrollToPlayback)
     {
-        LayoutUpdated -= OnFirstLayout;
+        _settling = true;
+        _scrollWhenSettled |= scrollToPlayback;
 
-        // The page was shown again: the panes are put back on the line of the
-        // playback. The layout that came with it moved them (the transcript was
-        // loaded again, so the content changed and the panes went back to the top),
-        // and that looks like a scroll of the user — which would take the panes
-        // over and the playback would not move them any more.
+        if (_settlePending)
+        {
+            // A settle is on its way already; the request is part of it.
+            return;
+        }
+
+        _settlePending = true;
+        LayoutUpdated += OnSettled;
+    }
+
+    /// <summary>
+    /// The layout is done: the page is the user's again, and the panes are put
+    /// on the line of the playback.
+    /// </summary>
+    private void OnSettled(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= OnSettled;
+        _settlePending = false;
+        _settling = false;
+
+        var scrollToPlayback = _scrollWhenSettled;
+        _scrollWhenSettled = false;
+
         _originalTakenOver = false;
         _translationTakenOver = false;
         _originalOffset = double.NaN;
@@ -117,7 +197,7 @@ public partial class TranscriptPage : UserControl
 
         // The panes follow the playback only when the follow is on: the user
         // may have taken them over with a scroll of their own.
-        if (_viewModel.AutoScroll && _viewModel.CurrentSegment is { } segment)
+        if (scrollToPlayback && _viewModel.AutoScroll && _viewModel.CurrentSegment is { } segment)
         {
             ScrollToSegment(segment);
         }
@@ -249,6 +329,9 @@ public partial class TranscriptPage : UserControl
         if (list.ContainerFromIndex(index) is not { } container)
         {
             // The row is not in the tree: the list has to bring it there first.
+            // The list of the rows is virtualized, so a row in the middle of the
+            // transcript is not made until it is asked for.
+            NotePageScroll();
             list.ScrollIntoView(index);
             return null;
         }
@@ -274,8 +357,11 @@ public partial class TranscriptPage : UserControl
 
         // The page made this scroll, so it is not one of the user. The offset
         // is remembered before the pane is moved: the event of the scroll may
-        // come right away.
+        // come right away. The layout that follows moves the pane as well — a
+        // virtualized list settles over the rows it made — so the scroll stays
+        // the page's until that layout is done.
         offset = target;
+        NotePageScroll();
 
         _pageScroll = true;
 
@@ -296,6 +382,13 @@ public partial class TranscriptPage : UserControl
     }
 
     /// <summary>
+    /// Marks the scrolls that follow as the page's own, and keeps the place the
+    /// panes end up at as the starting point of the next comparison.
+    /// </summary>
+    private void NotePageScroll() =>
+        _pageScrollUntil = Environment.TickCount64 + PageScrollGrace;
+
+    /// <summary>
     /// A scroll that is not the one of the page was made by the user. The pane
     /// is then left where the user put it — until it is scrolled back to the
     /// end, which hands the pane to the playback again.
@@ -314,6 +407,32 @@ public partial class TranscriptPage : UserControl
         if (_pageScroll)
         {
             // The page moved the pane itself.
+            return;
+        }
+
+        if (_detached || _settling)
+        {
+            // The page is being taken apart or built: the layout moves the panes,
+            // and the user cannot have asked for anything in that moment.
+            return;
+        }
+
+        if (Environment.TickCount64 < _pageScrollUntil)
+        {
+            // A scroll of the page, or the layout that settles it. Where the pane
+            // stands now is where the page put it, and that is the place the next
+            // scroll is compared against.
+            offset = viewer.Offset.Y;
+            return;
+        }
+
+        if (double.IsNaN(offset))
+        {
+            // The page has not put this pane anywhere since the content was made
+            // again, so there is nothing the scroll could be measured against:
+            // the layout put the pane where it stands. The place is kept as the
+            // starting point, so the next scroll is the user's.
+            offset = viewer.Offset.Y;
             return;
         }
 

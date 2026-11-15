@@ -20,11 +20,25 @@
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
 
     <!-- What is written into the control file of the deb. -->
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
+
+    <!-- The version as the About section of the settings page shows it: the
+         Version above, or the date of the build when the project sets none.
+         It is taken here, while the project is being evaluated — the SDK fills
+         Version with 1.0.0 later, when it is missing, and that default must not
+         reach the interface as if it were a version. It goes into the assembly
+         as a metadata attribute (AppVersion), which Services/AppVersion.cs
+         reads; a build of a git checkout does not append the commit to it the
+         way the informational version does. -->
+    <AppVersion Condition="'$(Version)' != ''">$(Version)</AppVersion>
     <Authors>Jacky Cheung</Authors>
     <Description>Podcast client with local Whisper transcription and translation.</Description>
 
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(AppVersion)' != ''">
+    <AssemblyMetadata Include="AppVersion" Value="$(AppVersion)" />
+  </ItemGroup>
 
   <!--
     The native libraries of Whisper.net are put into the output by the packages
@@ -48,16 +62,32 @@
   <!--
     WhisperBackends says which backends are wanted: cpu (always there), cuda (the
     CUDA build of whisper.cpp, the big one), vulkan, openvino, noavx and coreml.
-    The CUDA build is not in the package by default: it only helps on a machine
-    with an NVIDIA card and the CUDA runtime, and it makes the package five times
-    bigger. Build it with -p:WhisperBackends=cpu;noavx;vulkan;openvino;cuda
+
+    A local build — dotnet build, dotnet run — gets all of them. It names no
+    runtime identifier, and it runs on the machine of the developer: the CUDA
+    build is what makes the transcription fast on a machine with an NVIDIA card,
+    and it is of no use when the app does not carry it (WhisperRuntime.HasCudaBackend
+    looks for it in runtimes/cuda/<rid>).
+
+    A build for a package names the platform it is built for — the deb and the
+    self-contained publishes of the README — and keeps the smaller set: the CUDA
+    build is 700 MB on Linux x64 (1.4 GB with the one of Windows) and the package
+    would be five times bigger with it. The package with CUDA is built with
+
+      dotnet msbuild /t:CreateDeb /p:RuntimeIdentifier=linux-x64 /p:TargetFramework=net10.0 \
+        /p:Configuration=Release "/p:WhisperBackends=cpu%3Bnoavx%3Bvulkan%3Bopenvino%3Bcuda"
 
     On macOS the CoreML backend is the one that matters — the Metal build is a
-    part of the CPU folder — so it is in the default there.
+    part of the CPU folder — so it is in both sets there. The backends that do
+    not exist for the platform (there is no CUDA build for macOS) contribute
+    nothing: the packages of the other platforms are not there to be copied.
   -->
   <PropertyGroup>
-    <WhisperBackends Condition="'$(WhisperBackends)' == '' AND $(WhisperRid.StartsWith('macos'))">cpu;noavx;coreml</WhisperBackends>
-    <WhisperBackends Condition="'$(WhisperBackends)' == ''">cpu;noavx;vulkan;openvino</WhisperBackends>
+    <WhisperLocalBackends Condition="'$(WhisperLocalBackends)' == ''">cpu;noavx;vulkan;openvino;cuda;coreml</WhisperLocalBackends>
+    <WhisperPackageBackends Condition="'$(WhisperPackageBackends)' == ''">cpu;noavx;vulkan;openvino;coreml</WhisperPackageBackends>
+
+    <WhisperBackends Condition="'$(WhisperBackends)' == '' AND '$(RuntimeIdentifier)' == ''">$(WhisperLocalBackends)</WhisperBackends>
+    <WhisperBackends Condition="'$(WhisperBackends)' == ''">$(WhisperPackageBackends)</WhisperBackends>
   </PropertyGroup>
 
   <ItemGroup>

@@ -170,6 +170,13 @@
                 <Grid Grid.Row="2">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <ItemsControl Margin="14,0,14,0" ItemsSource="{Binding Episodes}">
+                            <!-- The rows are made when they are seen: a feed with thousands
+                                 of episodes must not build a row for each of them. -->
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:EpisodeListItemViewModel">
                                     <Border Classes="row" Padding="10,9" Margin="0,0,0,2">

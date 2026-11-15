@@ -73,6 +73,8 @@ dotnet build -c Release # 发布版
 dotnet run              # 运行
 ```
 
+> **本地构建默认包含 CUDA**：`dotnet build` / `dotnet run` 不带 `-r`，会把 Whisper 的所有后端都放进产物（`cpu;noavx;vulkan;openvino;cuda;coreml`），有 NVIDIA 显卡和 CUDA 运行时（驱动不够，还要 `libcudart`）的机器直接就能用上显卡。只有带 `-r` 的构建（`dotnet publish -r …`、`dotnet deb`）才换成不含 CUDA 的小集合，见下面「打包为deb」一节。
+
 > **关于 NuGet 源**：`nuget.config` 把包源固定成了华为云镜像，国内拉包快很多。想用官方 nuget.org 或别的镜像，把那个 `<add key="huaweicloud" .../>` 换掉即可。
 
 

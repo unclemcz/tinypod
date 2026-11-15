@@ -161,7 +161,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
     public ObservableCollection<TranscriptEpisodeViewModel> Episodes { get; } = new();
 
     /// <summary>The pieces of the transcript of the selected episode.</summary>
-    public ObservableCollection<TranscriptSegmentViewModel> Segments { get; } = new();
+    public RangeObservableCollection<TranscriptSegmentViewModel> Segments { get; } = new();
 
     /// <summary>The podcast whose episodes are listed.</summary>
     [ObservableProperty]
@@ -528,7 +528,20 @@ public sealed partial class TranscriptViewModel : ObservableObject
         // episode to the player — and that one stops the playback of the
         // episode before it, so the bar and the sound belong to the same
         // episode.
-        if (value is not null && !_syncingSelection)
+        //
+        // The page was opened with nothing in the bar as well: the episode it
+        // shows is put into the bar then, so the play button plays what is on
+        // the screen without the user picking the episode again. An episode that
+        // is already loaded is never replaced — the page follows the player. The
+        // episode the page picks by itself is only handed over when its audio is
+        // on the disk: the page also lists the transcripts whose audio was
+        // cleaned away, and there is nothing for the play button to play then. A
+        // pick of the user is handed over as it is — the bar says why it cannot
+        // play it.
+        var local = value?.Model.LocalPath ?? string.Empty;
+        var playable = local.Length > 0 && File.Exists(local);
+
+        if (value is not null && (!_syncingSelection || (!_player.HasEpisode && playable)))
         {
             _player.LoadEpisode(
                 value.Model,
@@ -935,6 +948,10 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
         if (row is not null)
         {
+            // The lines are made first and put in with one change: a transcript of an
+            // hour has thousands of them.
+            var lines = new List<TranscriptSegmentViewModel>();
+
             foreach (var segment in _transcripts.Load(row.Model))
             {
                 var line = new TranscriptSegmentViewModel(segment);
@@ -942,8 +959,10 @@ public sealed partial class TranscriptViewModel : ObservableObject
                 // The rows carry the size of the text, so they all look the same.
                 line.SetFontSize(FontSize);
 
-                Segments.Add(line);
+                lines.Add(line);
             }
+
+            Segments.AddRange(lines);
         }
 
         OnPropertyChanged(nameof(HasSegments));

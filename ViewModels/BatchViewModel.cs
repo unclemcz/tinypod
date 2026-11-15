@@ -68,26 +68,12 @@ public sealed partial class BatchViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
-    /// <summary>The share of the batch that is done.</summary>
-    [ObservableProperty]
-    private double _progress;
-
-    /// <summary>The message that says what is happening.</summary>
-    [ObservableProperty]
-    private string _statusMessage = string.Empty;
-
     /// <summary>How many episodes are picked.</summary>
     public int SelectedCount => Episodes.Count(e => e.IsSelected);
 
     /// <summary>"已选 3 个节目" — how many episodes are picked.</summary>
     public string SelectedCountText => LocalizationService.Format(
         "L.Batch.SelectedCount", SelectedCount);
-
-    /// <summary>The width of the progress bar of the page, in pixels.</summary>
-    public double ProgressTrackWidth { get; set; }
-
-    /// <summary>The width of the filled part of the progress bar of the page.</summary>
-    public double ProgressWidth => ProgressTrackWidth * Math.Clamp(Progress, 0, 1);
 
     /// <summary>How many episodes the list shows.</summary>
     public int Count => Filtered.Count;
@@ -319,7 +305,6 @@ public sealed partial class BatchViewModel : ObservableObject
 
         if (items.Count == 0)
         {
-            StatusMessage = LocalizationService.Translate("L.Batch.NothingPicked");
             return;
         }
 
@@ -334,7 +319,6 @@ public sealed partial class BatchViewModel : ObservableObject
 
         if (picked.Count == 0)
         {
-            StatusMessage = LocalizationService.Translate("L.Batch.NothingPicked");
             return;
         }
 
@@ -348,18 +332,10 @@ public sealed partial class BatchViewModel : ObservableObject
 
         if (ready.Count == 0)
         {
-            StatusMessage = LocalizationService.Translate("L.Batch.NothingTranscribed");
             return;
         }
 
-        var skipped = picked.Count - ready.Count;
-
         await RunAsync(ready, transcribe: false, translate: true);
-
-        if (skipped > 0)
-        {
-            StatusMessage = LocalizationService.Format("L.Batch.Skipped", skipped);
-        }
     }
 
     /// <summary>The rows of the episodes that are picked.</summary>
@@ -379,10 +355,7 @@ public sealed partial class BatchViewModel : ObservableObject
         }
 
         IsBusy = true;
-        Progress = 0;
         _cancellation = new CancellationTokenSource();
-
-        var done = 0;
 
         // The progress is reported from the thread of the work, so it is put back
         // onto the thread of the interface.
@@ -400,31 +373,19 @@ public sealed partial class BatchViewModel : ObservableObject
                     row.Error = update.Error;
                 }
             }
-
-            if (update.Stage is BatchStage.Done or BatchStage.Failed)
-            {
-                done++;
-                Progress = Math.Min(1, (double)done / items.Count);
-            }
         });
 
         try
         {
-            StatusMessage = LocalizationService.Format(
-                transcribe ? "L.Batch.Transcribing" : "L.Batch.Translating", items.Count);
-
             await _batch.RunAsync(items, transcribe, translate, progress, _cancellation.Token);
-
-            StatusMessage = LocalizationService.Format("L.Batch.Finished", done, items.Count);
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = LocalizationService.Translate("L.Transcript.Cancelled");
+            // The work was stopped; the rows keep the state they reached.
         }
         finally
         {
             IsBusy = false;
-            Progress = 0;
 
             foreach (var episode in Episodes)
             {

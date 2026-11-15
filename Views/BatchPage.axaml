@@ -7,7 +7,7 @@
              x:Class="tinypod.Views.BatchPage"
              x:DataType="vm:BatchViewModel">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,*">
 
         <!-- ============================ Header ============================ -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,20,24,12">
@@ -50,20 +50,8 @@
             </StackPanel>
         </Grid>
 
-        <!-- ============================ Progress ============================ -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="24,0,24,10" IsVisible="{Binding IsBusy}">
-            <Grid Grid.Column="0" Height="4" VerticalAlignment="Center"
-                  SizeChanged="OnProgressTrackSizeChanged">
-                <Border CornerRadius="2" Background="{DynamicResource TrackBrush}"/>
-                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}"
-                        HorizontalAlignment="Left" Width="{Binding ProgressWidth}"/>
-            </Grid>
-            <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Classes="meta"
-                       Margin="12,0,0,0" VerticalAlignment="Center"/>
-        </Grid>
-
         <!-- ============================ List ============================ -->
-        <Grid Grid.Row="3" RowDefinitions="Auto,*" Margin="24,0,24,16">
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="24,0,24,16">
 
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,120,80,150,130" Margin="12,0,12,6">
                 <TextBlock Grid.Column="1" Text="{DynamicResource L.Common.Episode}" Classes="columnHeader"/>
@@ -76,6 +64,13 @@
             <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding Filtered}" Margin="4">
+                        <!-- The rows are made when they are seen: the list holds the episodes
+                             of every podcast, which can run into the thousands. -->
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
 
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:BatchEpisodeViewModel">

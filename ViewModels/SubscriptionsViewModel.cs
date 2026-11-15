@@ -43,7 +43,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
 
         Podcasts = new ObservableCollection<PodcastListItemViewModel>();
         FilteredPodcasts = new ObservableCollection<PodcastListItemViewModel>();
-        Episodes = new ObservableCollection<EpisodeListItemViewModel>();
+        Episodes = new RangeObservableCollection<EpisodeListItemViewModel>();
 
         LocalizationService.LanguageChanged += OnLanguageChanged;
 
@@ -68,7 +68,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     public ObservableCollection<PodcastListItemViewModel> FilteredPodcasts { get; }
 
     /// <summary>The episodes of the selected podcast that pass the filter.</summary>
-    public ObservableCollection<EpisodeListItemViewModel> Episodes { get; }
+    public RangeObservableCollection<EpisodeListItemViewModel> Episodes { get; }
 
     /// <summary>Downloads episode audio files.</summary>
     public EpisodeDownloadService Downloads { get; }
@@ -671,7 +671,10 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
         var search = SearchText.Trim();
         var filter = Filter;
 
-        Episodes.Clear();
+        // The rows are collected first and put into the list with one change: a feed
+        // of thousands of episodes would otherwise raise a change per row, and the
+        // list on the page would follow every one of them.
+        var rows = new List<EpisodeListItemViewModel>();
         _matchPodcastCount = 0;
 
         if (search.Length > 0)
@@ -694,6 +697,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
                 }
 
                 AddEpisodes(
+                    rows,
                     picked,
                     episodes,
                     filter,
@@ -721,7 +725,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
                 foreach (var (podcast, model) in found
                              .OrderByDescending(x => x.Model.PublishedAt ?? DateTimeOffset.MinValue))
                 {
-                    AddEpisode(podcast, model, filter, search, showPodcastName: ShowSearchSummary);
+                    AddEpisode(rows, podcast, model, filter, search, showPodcastName: ShowSearchSummary);
                 }
             }
         }
@@ -741,6 +745,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
             }
 
             AddEpisodes(
+                rows,
                 podcast,
                 podcast.Model.Episodes
                     .OrderByDescending(e => e.PublishedAt ?? DateTimeOffset.MinValue)
@@ -749,6 +754,10 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
                 search,
                 showPodcastName: false);
         }
+
+        // One change for the whole list.
+        Episodes.Clear();
+        Episodes.AddRange(rows);
 
         OnPropertyChanged(nameof(HasEpisodes));
         OnPropertyChanged(nameof(EpisodeListEmptyMessage));
@@ -763,6 +772,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     /// cache, so a download that is running keeps its progress.
     /// </summary>
     private void AddEpisodes(
+        List<EpisodeListItemViewModel> rows,
         PodcastListItemViewModel podcast,
         IReadOnlyList<PodcastEpisode> models,
         EpisodeFilter filter,
@@ -771,7 +781,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     {
         foreach (var model in models)
         {
-            AddEpisode(podcast, model, filter, search, showPodcastName);
+            AddEpisode(rows, podcast, model, filter, search, showPodcastName);
         }
     }
 
@@ -780,6 +790,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
     /// that is running keeps its progress.
     /// </summary>
     private void AddEpisode(
+        List<EpisodeListItemViewModel> rows,
         PodcastListItemViewModel podcast,
         PodcastEpisode model,
         EpisodeFilter filter,
@@ -816,7 +827,7 @@ public sealed partial class SubscriptionsViewModel : ObservableObject
             return;
         }
 
-        Episodes.Add(row);
+        rows.Add(row);
     }
 
     /// <summary>Reports the parts of the header that depend on the search.</summary>

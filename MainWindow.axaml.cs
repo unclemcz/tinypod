@@ -29,6 +29,10 @@ public partial class MainWindow : Window
         // that has the focus, so a button does not swallow the space bar first.
         AddHandler(InputElement.KeyDownEvent, OnShortcutKey, RoutingStrategies.Tunnel);
 
+        // The space bar is taken back when it is let go: a button clicks on the
+        // release of the space bar, not on the press (see OnShortcutReleased).
+        AddHandler(InputElement.KeyUpEvent, OnShortcutReleased, RoutingStrategies.Tunnel);
+
         Navigate("subscriptions");
     }
 
@@ -75,16 +79,56 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// True when the focus is in a field the user types in: a text box, a combo box
-    /// or a number field.
+    /// Takes the space bar back when it is let go.
+    ///
+    /// The press alone is not enough: a Button clicks on the *release* of the
+    /// space bar (its default ClickMode is Release). Its OnKeyUp asks nothing of
+    /// the key but that the button has the focus — it does not look at the press
+    /// that sets IsPressed, and that press never ran, because OnShortcutKey had
+    /// marked it handled. So a focused button would be clicked on every space,
+    /// right after the playback had been toggled: the space bar of the 快进 button
+    /// moved the playback on *and* toggled it, and the one of the play button
+    /// toggled it twice — which is no change at all.
+    ///
+    /// The work is done when the key goes down, so nothing is done here but
+    /// swallowing the key. The guards are the ones of OnShortcutKey: a key the
+    /// user types belongs to the field (a space in the search box is a space),
+    /// and a modifier means the key is somebody else's.
     /// </summary>
+    private void OnShortcutReleased(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Space || e.KeyModifiers != KeyModifiers.None || IsTyping())
+        {
+            return;
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// True when the focus is in a field the user types in: a text box or a
+    /// number field — the controls whose space is a space of text.
+    /// </summary>
+    /// <remarks>
+    /// The space bar belongs to the player wherever the focus is; a text field
+    /// is the one exception, and it has to be, because its space does not come
+    /// from the key at all: the character arrives through the text input
+    /// (TextInput), which the key handler cannot stop. Taking the key there
+    /// would toggle the playback *and* still type the space.
+    ///
+    /// Every other control leaves the key to the player: a button, a list item,
+    /// a combo box and the items of its open dropdown do not answer to the space
+    /// bar any more. A combo box is still opened with Enter or the mouse; its
+    /// dropdown does not open on space. An editable combo box carries a text box
+    /// and is covered by the rule above.
+    /// </remarks>
     private bool IsTyping()
     {
         var focused = FocusManager?.GetFocusedElement() as Visual;
 
         for (var element = focused; element is not null; element = element.GetVisualParent())
         {
-            if (element is TextBox or MaskedTextBox or AutoCompleteBox or NumericUpDown or ComboBox)
+            if (element is TextBox or MaskedTextBox or AutoCompleteBox or NumericUpDown)
             {
                 return true;
             }

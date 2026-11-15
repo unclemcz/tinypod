@@ -25,10 +25,4 @@ public partial class BatchPage : UserControl
         // A download that finished in the meantime belongs in the list.
         _ = _viewModel.InitialiseAsync();
     }
-
-    /// <summary>Remembers how wide the progress bar is, so the fill can be sized in pixels.</summary>
-    private void OnProgressTrackSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        _viewModel.ProgressTrackWidth = e.NewSize.Width;
-    }
 }

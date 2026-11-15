@@ -37,8 +37,6 @@ public sealed partial class EpisodeListItemViewModel : ObservableObject
         PodcastId = podcastId;
         _parent = parent;
         _player = parent.Player;
-
-        UpdateDetails();
     }
 
     /// <summary>
@@ -64,6 +62,9 @@ public sealed partial class EpisodeListItemViewModel : ObservableObject
     /// <summary>True when the episode has notes to show.</summary>
     public bool HasShownote => Model.Shownote.Length > 0;
 
+    /// <summary>The tooltip text, built when it is first read.</summary>
+    private string? _details;
+
     /// <summary>
     /// The text of the tooltip of the row: the title of the episode and its notes.
     ///
@@ -71,9 +72,12 @@ public sealed partial class EpisodeListItemViewModel : ObservableObject
     /// window of its own, and the data context of that window is the one of the
     /// window — not the one of the row. A template would be built with it and would
     /// not match. A text is bound here, where the row is the data context.
+    ///
+    /// It is built when it is read, not when the row is made: the list virtualizes
+    /// its rows, so most of them are never on screen — and the text wraps the notes
+    /// of the episode, which is a good deal of work for a row that is not shown.
     /// </summary>
-    [ObservableProperty]
-    private string _details = string.Empty;
+    public string Details => _details ??= BuildDetails();
 
     /// <summary>The publication date, e.g. "2026-10-12 21:10:00".</summary>
     public string PublishedText =>
@@ -401,18 +405,21 @@ public sealed partial class EpisodeListItemViewModel : ObservableObject
         OnPropertyChanged(nameof(CanAct));
         OnPropertyChanged(nameof(ActionCommand));
 
-        UpdateDetails();
+        // The episode object was replaced: the tooltip belongs to the new one and is
+        // built again when it is next read.
+        _details = null;
+        OnPropertyChanged(nameof(Details));
     }
 
     /// <summary>
     /// Builds the text of the tooltip: the title of the episode and its notes, with
     /// the lines not too long.
     /// </summary>
-    private void UpdateDetails()
+    private string BuildDetails()
     {
         var notes = Model.Shownote;
 
-        Details = notes.Length == 0
+        return notes.Length == 0
             ? string.Empty
             : FeedText.Wrap($"{Title}\n\n{notes}", TooltipColumns);
     }

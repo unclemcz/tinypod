@@ -92,35 +92,90 @@ public static class WhisperRuntime
     /// <summary>Looks for the library that carries the CUDA build.</summary>
     private static bool LookForCudaBackend()
     {
-        var rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
         var root = Path.Combine(AppContext.BaseDirectory, "runtimes");
 
         foreach (var backend in new[] { "cuda", "cuda12" })
         {
-            var directory = Path.Combine(root, backend, rid);
-
-            if (!Directory.Exists(directory))
+            foreach (var rid in RuntimeIdentifiers())
             {
-                continue;
-            }
+                var directory = Path.Combine(root, backend, rid);
 
-            try
-            {
-                // The name of the library is not the same on every platform:
-                // it carries the name of the backend in it.
-                if (Directory.EnumerateFiles(directory).Any(
-                        file => Path.GetFileName(file).Contains("cuda", StringComparison.OrdinalIgnoreCase)))
+                if (!Directory.Exists(directory))
                 {
-                    return true;
+                    continue;
                 }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // A folder that cannot be read is a folder without a build.
+
+                try
+                {
+                    // The name of the library is not the same on every platform:
+                    // it carries the name of the backend in it.
+                    if (Directory.EnumerateFiles(directory).Any(
+                            file => Path.GetFileName(file).Contains("cuda", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return true;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A folder that cannot be read is a folder without a build.
+                }
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The identifiers the libraries of the backends can be under.
+    ///
+    /// The identifier of the machine carries the release of the system
+    /// ("ubuntu.26.04-x64"), but the packages of Whisper.net are built for the
+    /// portable one ("linux-x64") — that is where the libraries are. The loader
+    /// of Whisper.net falls back to it as well.
+    /// </summary>
+    private static IEnumerable<string> RuntimeIdentifiers()
+    {
+        var rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+
+        yield return rid;
+
+        var portable = PortableRuntimeIdentifier(rid);
+
+        if (portable.Length > 0 && portable != rid)
+        {
+            yield return portable;
+        }
+    }
+
+    /// <summary>
+    /// The portable identifier of the machine: "linux-x64" for "ubuntu.26.04-x64",
+    /// "win-x64" for "win10-x64". It is empty when the platform is not one of
+    /// the two that carry the CUDA build.
+    /// </summary>
+    private static string PortableRuntimeIdentifier(string rid)
+    {
+        var dash = rid.LastIndexOf('-');
+
+        if (dash < 0)
+        {
+            return string.Empty;
+        }
+
+        // The architecture is the last part of the identifier, and it is
+        // written the way the identifiers of the packages are: "x64", "arm64".
+        var architecture = rid[(dash + 1)..];
+
+        if (OperatingSystem.IsWindows())
+        {
+            return $"win-{architecture}";
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return $"linux-{architecture}";
+        }
+
+        return string.Empty;
     }
 
     /// <summary>

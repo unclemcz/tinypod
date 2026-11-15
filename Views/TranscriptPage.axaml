@@ -140,6 +140,14 @@
                     <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
                         <ScrollViewer Name="OriginalScroll" VerticalScrollBarVisibility="Auto">
                             <ItemsControl Name="OriginalList" ItemsSource="{Binding Segments}" Margin="6,8">
+                                <!-- The lines are made when they are seen: a transcript of
+                                     an hour has thousands of them. The page finds the line
+                                     of the playback by index — see ScrollPaneTo. -->
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TranscriptSegmentViewModel">
                                         <Border Classes="row" Padding="10,8" Classes.selected="{Binding IsCurrent}">
@@ -173,6 +181,11 @@
                     <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
                         <ScrollViewer Name="TranslationScroll" VerticalScrollBarVisibility="Auto">
                             <ItemsControl Name="TranslationList" ItemsSource="{Binding Segments}" Margin="6,8">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TranscriptSegmentViewModel">
                                         <Border Classes="row" Padding="10,8" Classes.selected="{Binding IsCurrent}">
