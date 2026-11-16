@@ -414,6 +414,9 @@ public sealed partial class EpisodeListItemViewModel : ObservableObject
     /// <summary>
     /// Builds the text of the tooltip: the title of the episode and its notes, with
     /// the lines not too long.
+    ///
+    /// The notes are kept whole on the disk — the timeline of the episode is in them
+    /// — so they are cut off here: a tooltip cannot hold a page of text.
     /// </summary>
     private string BuildDetails()
     {
@@ -421,7 +424,7 @@ public sealed partial class EpisodeListItemViewModel : ObservableObject
 
         return notes.Length == 0
             ? string.Empty
-            : FeedText.Wrap($"{Title}\n\n{notes}", TooltipColumns);
+            : FeedText.Wrap($"{Title}\n\n{ShownoteService.Truncate(notes)}", TooltipColumns);
     }
 
     /// <summary>Re-resolves the localised strings after the UI language changed.</summary>

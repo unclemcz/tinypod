@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -116,6 +117,18 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>True when a player program is installed on this machine.</summary>
     public bool IsAvailable => _player.IsAvailable;
 
+    /// <summary>
+    /// The timeline of the episode that is loaded: the lines the publisher wrote
+    /// into the notes of the episode.
+    /// </summary>
+    public ObservableCollection<ChapterItemViewModel> Chapters { get; } = new();
+
+    /// <summary>True when the episode that is loaded has a timeline.</summary>
+    public bool HasChapters => Chapters.Count > 0;
+
+    /// <summary>The line of the timeline the playback is at.</summary>
+    private ChapterItemViewModel? _currentChapter;
+
     /// <summary>The player program that is used, e.g. "ffplay".</summary>
     public string BackendName => _player.BackendName ?? string.Empty;
 
@@ -194,6 +207,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Raised when the next button in the player bar is pressed.</summary>
     public event EventHandler? NextRequested;
 
+    /// <summary>Raised when a line of the timeline is picked.</summary>
+    public event EventHandler? ChapterPicked;
+
     /// <summary>
     /// Loads an episode and starts playing it. Returns false when the file could not be
     /// handed to a player.
@@ -208,6 +224,10 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(HasEpisode));
 
         _duration = duration ?? episode.MeasuredDuration ?? episode.Duration;
+
+        // The timeline of the episode is read now, so the player bar knows what it
+        // can show while the audio starts.
+        SetChapters(episode);
 
         var played = _player.Play(episode.LocalPath, _duration);
 
@@ -254,12 +274,82 @@ public sealed partial class PlayerViewModel : ObservableObject
         _duration = duration ?? episode.MeasuredDuration ?? episode.Duration;
         _player.SetDuration(_duration ?? TimeSpan.Zero);
 
+        // The timeline of the episode is read now, so the player bar knows what it
+        // can show.
+        SetChapters(episode);
+
         // The time that was heard of the episode before belongs to that one.
         CommitListening();
         BeginListening(episode, podcastTitle, podcastId);
 
         OnPropertyChanged(nameof(HasEpisode));
         OnPlayerChanged();
+    }
+
+    /// <summary>
+    /// Reads the timeline out of the notes of the episode and shows it.
+    ///
+    /// The notes are read once, when the episode is loaded: they are the same every
+    /// time the episode is played, and the reading is quick.
+    /// </summary>
+    private void SetChapters(PodcastEpisode episode)
+    {
+        Chapters.Clear();
+        _currentChapter = null;
+
+        foreach (var chapter in ChapterParser.Parse(episode.Shownote))
+        {
+            Chapters.Add(new ChapterItemViewModel(chapter, PickChapter));
+        }
+
+        OnPropertyChanged(nameof(HasChapters));
+        UpdateCurrentChapter();
+    }
+
+    /// <summary>Plays the audio from the line of the timeline that was picked.</summary>
+    private void PickChapter(ChapterItemViewModel chapter)
+    {
+        PlayAt(chapter.Start);
+        ChapterPicked?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Plays the episode that is loaded from the given position.
+    ///
+    /// Returns false when there is no episode to play.
+    /// </summary>
+    public bool PlayAt(TimeSpan position)
+    {
+        if (CurrentEpisode is not { } episode)
+        {
+            return false;
+        }
+
+        // The audio is playing: the player is moved to the new position.
+        if (_player.State == PlaybackState.Playing)
+        {
+            _player.Seek(position);
+            OnPlayerChanged();
+            return true;
+        }
+
+        // Nothing plays: the file is started at the position. The position has to be
+        // given to the player — starting it the usual way would start it at the
+        // beginning and the position would be lost.
+        var played = _player.Play(
+            episode.LocalPath,
+            _duration ?? episode.MeasuredDuration ?? episode.Duration,
+            position);
+
+        if (!played)
+        {
+            StatusMessage = LocalizationService.Translate(
+                _player.IsAvailable ? "L.Player.PlayFailed" : "L.Player.NoPlayer");
+            return false;
+        }
+
+        OnPlayerChanged();
+        return true;
     }
 
     /// <summary>
@@ -416,6 +506,42 @@ public sealed partial class PlayerViewModel : ObservableObject
         OnPropertyChanged(nameof(IsScrubbing));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(ProgressWidth));
+
+        UpdateCurrentChapter();
+    }
+
+    /// <summary>
+    /// Marks the line of the timeline that the playback is at.
+    ///
+    /// The line is the last one that has begun, so a pause between two lines keeps
+    /// the line that was being spoken marked.
+    /// </summary>
+    private void UpdateCurrentChapter()
+    {
+        if (Chapters.Count == 0)
+        {
+            return;
+        }
+
+        var position = DisplayPosition;
+        var current = Chapters.LastOrDefault(c => c.Start <= position);
+
+        if (ReferenceEquals(current, _currentChapter))
+        {
+            return;
+        }
+
+        if (_currentChapter is not null)
+        {
+            _currentChapter.IsCurrent = false;
+        }
+
+        _currentChapter = current;
+
+        if (current is not null)
+        {
+            current.IsCurrent = true;
+        }
     }
 
     /// <summary>Formats a duration as mm:ss, or h:mm:ss when it is longer than an hour.</summary>

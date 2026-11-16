@@ -9,12 +9,16 @@ namespace tinypod.Services;
 /// for every episode of every podcast, and the subscriptions are written every
 /// time a download finishes — that file has to stay small.
 ///
+/// The notes are kept whole, because the timeline of an episode is in them and it
+/// lies past the part that fits into a tooltip. The places that show the notes cut
+/// them off themselves — see <see cref="Truncate"/>.
+///
 /// The file is written the way the subscriptions are: into a temporary file
 /// first, then moved into place, so a crash cannot truncate it.
 /// </summary>
 public sealed class ShownoteService
 {
-    /// <summary>The most characters the notes of an episode are kept at.</summary>
+    /// <summary>The most characters the notes of an episode are shown at.</summary>
     public const int MaxLength = 600;
 
     private static readonly JsonSerializerOptions Options = new()
@@ -87,12 +91,13 @@ public sealed class ShownoteService
 
     /// <summary>
     /// Turns the notes a feed carries into text that is easy to read: the markup is
-    /// gone, the paragraphs are kept, and the notes that are too long are cut off.
+    /// gone, the paragraphs are kept.
     ///
-    /// The episodes hold the same text, so what the file keeps and what the row
-    /// shows are the same.
+    /// The notes are kept whole: the timeline of an episode is in them, and it
+    /// lies past the part that is shown in a tooltip. The text that is shown is
+    /// cut off where it is shown — see <see cref="Truncate"/>.
     /// </summary>
-    public static string Readable(string? description) => Truncate(FeedText.Shownote(description));
+    public static string Readable(string? description) => FeedText.Shownote(description);
 
     /// <summary>
     /// Remembers the notes of the episodes of a podcast. The episodes that are gone
@@ -161,8 +166,11 @@ public sealed class ShownoteService
     /// <summary>
     /// Cuts the notes off at the given length. The cut is made at a paragraph or at
     /// a word, so that the text does not end in the middle of one.
+    ///
+    /// The notes are kept whole on the disk; this is for the places that show
+    /// them — a tooltip, for instance, which cannot hold a page of text.
     /// </summary>
-    private static string Truncate(string notes)
+    public static string Truncate(string notes)
     {
         if (notes.Length <= MaxLength)
         {

@@ -154,6 +154,7 @@
     <x:String x:Key="L.Player.PlayFailed">The episode could not be played.</x:String>
     <x:String x:Key="L.Player.PlayPause">Play / pause</x:String>
     <x:String x:Key="L.Player.Previous">Previous episode</x:String>
+    <x:String x:Key="L.Player.Timeline">Timeline</x:String>
     <x:String x:Key="L.Player.Transcript">Transcript</x:String>
     <x:String x:Key="L.Proxy.Custom">Custom proxy</x:String>
     <x:String x:Key="L.Proxy.Host">Proxy address</x:String>

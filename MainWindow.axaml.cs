@@ -25,6 +25,16 @@ public partial class MainWindow : Window
         // from it, while every page brings its own view model.
         DataContext = Application.Current as App;
 
+        // The popup of the timeline opens against the button that opens it, and it
+        // opens upward — the player bar is at the bottom of the window.
+        TimelinePopup.PlacementTarget = TimelineButton;
+
+        // A line of the timeline that is picked closes the popup.
+        if (DataContext is App app)
+        {
+            app.PlayerViewModel.ChapterPicked += (_, _) => TimelinePopup.IsOpen = false;
+        }
+
         // The shortcuts are taken while the key is on its way down to the control
         // that has the focus, so a button does not swallow the space bar first.
         AddHandler(InputElement.KeyDownEvent, OnShortcutKey, RoutingStrategies.Tunnel);
@@ -55,6 +65,13 @@ public partial class MainWindow : Window
         {
             // In a field the user types in, the space is a space and the arrow keys
             // move the caret.
+            return;
+        }
+
+        if (TimelinePopup.IsOpen && e.Key is Key.Left or Key.Right)
+        {
+            // The popup of the timeline is open: the arrow keys belong to the list
+            // of the lines in it, not to the playback.
             return;
         }
 
@@ -181,6 +198,18 @@ public partial class MainWindow : Window
         {
             Navigate(key);
         }
+    }
+
+    /// <summary>
+    /// Opens and closes the popup of the timeline.
+    ///
+    /// The button cannot be opened with the space bar: the space bar belongs to the
+    /// player everywhere but in a field, so the popup is opened with the mouse or
+    /// with Enter.
+    /// </summary>
+    private void OnTimelineClick(object? sender, RoutedEventArgs e)
+    {
+        TimelinePopup.IsOpen = !TimelinePopup.IsOpen;
     }
 
     /// <summary>

@@ -22,7 +22,6 @@
                     <TextBlock Text="{DynamicResource L.Manage.Subtitle}" Classes="meta"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Classes="ghost" Content="{DynamicResource L.Manage.RefreshAll}" Command="{Binding RefreshAllCommand}"/>
                     <Button Classes="ghost" IsEnabled="False" Content="{DynamicResource L.Manage.ImportOpml}"/>
                     <Button Classes="ghost" IsEnabled="False" Content="{DynamicResource L.Manage.OutportOpml}"/>
                 </StackPanel>
@@ -133,7 +132,6 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="{Binding SelectedSummary}" Classes="meta" VerticalAlignment="Center"/>
-                    <Button Classes="ghost" Content="{DynamicResource L.Manage.BatchRefresh}" Command="{Binding RefreshSelectedCommand}"/>
                     <Button Classes="ghost" Content="{DynamicResource L.Manage.BatchRemove}" Command="{Binding StartRemoveCommand}"/>
                 </StackPanel>
             </Grid>

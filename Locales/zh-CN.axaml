@@ -154,6 +154,7 @@
     <x:String x:Key="L.Player.PlayFailed">无法播放该单集。</x:String>
     <x:String x:Key="L.Player.PlayPause">播放 / 暂停</x:String>
     <x:String x:Key="L.Player.Previous">上一集</x:String>
+    <x:String x:Key="L.Player.Timeline">时间轴</x:String>
     <x:String x:Key="L.Player.Transcript">转写与译文</x:String>
     <x:String x:Key="L.Proxy.Custom">自定义代理</x:String>
     <x:String x:Key="L.Proxy.Host">代理地址</x:String>
