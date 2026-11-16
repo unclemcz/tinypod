@@ -55,6 +55,16 @@ public partial class TranscriptPage : UserControl
     private const long PageScrollGrace = 300;
 
     /// <summary>
+    /// The line the page will put in place once the layout has made its row.
+    /// <see cref="ScrollIntoView"/> makes the row and leaves it at the edge of the
+    /// pane; where it stands is only known after the layout.
+    /// </summary>
+    private TranscriptSegmentViewModel? _deferredSegment;
+
+    /// <summary>True while the handler that finishes a deferred scroll waits.</summary>
+    private bool _deferredScrollPending;
+
+    /// <summary>
     /// True while the layout is putting the panes in place: the page was shown
     /// again, another episode was loaded, the content was rebuilt. The scroll
     /// events of that moment are the layout's, not the user's.
@@ -276,13 +286,28 @@ public partial class TranscriptPage : UserControl
     /// the translation is put at the same height, so the two lines of the
     /// segment that is being spoken stand side by side.
     /// </summary>
-    private void ScrollToSegment(TranscriptSegmentViewModel segment)
+    private void ScrollToSegment(TranscriptSegmentViewModel segment) =>
+        ScrollToSegmentCore(segment, allowDefer: true);
+
+    /// <summary>
+    /// Scrolls both panes to the segment, and brings the rows into the lists first
+    /// when they are not made yet.
+    ///
+    /// <paramref name="allowDefer"/> is false in the pass that comes after the
+    /// layout made the rows: there is nothing more to wait for, and a pass that
+    /// cannot scroll then gives up instead of asking for another one.
+    /// </summary>
+    private void ScrollToSegmentCore(TranscriptSegmentViewModel segment, bool allowDefer)
     {
+        // A fresh request replaces the line the page was waiting for.
+        _deferredSegment = null;
+
         var height = ScrollPaneTo(
-            OriginalList, OriginalScroll, segment, ref _originalOffset, ref _originalTakenOver, null);
+            OriginalList, OriginalScroll, segment, ref _originalOffset, ref _originalTakenOver, null, allowDefer);
 
         ScrollPaneTo(
-            TranslationList, TranslationScroll, segment, ref _translationOffset, ref _translationTakenOver, height);
+            TranslationList, TranslationScroll, segment, ref _translationOffset, ref _translationTakenOver,
+            height, allowDefer);
     }
 
     /// <summary>
@@ -303,7 +328,8 @@ public partial class TranscriptPage : UserControl
         TranscriptSegmentViewModel segment,
         ref double offset,
         ref bool takenOver,
-        double? height)
+        double? height,
+        bool allowDefer)
     {
         if (takenOver || !_viewModel.AutoScroll)
         {
@@ -330,9 +356,21 @@ public partial class TranscriptPage : UserControl
         {
             // The row is not in the tree: the list has to bring it there first.
             // The list of the rows is virtualized, so a row in the middle of the
-            // transcript is not made until it is asked for.
+            // transcript is not made until it is asked for. ScrollIntoView makes
+            // it and scrolls it into sight — at the edge of the pane, not a fifth
+            // down, and where it stands is only known once the layout has put it
+            // somewhere. The scroll is finished there; without that the line of a
+            // forward seek stayed at the bottom of the pane, and the row below it
+            // — the next segment — was outside the view again, so every step of
+            // the playback found it unmade and left it at the bottom as well.
             NotePageScroll();
             list.ScrollIntoView(index);
+
+            if (allowDefer)
+            {
+                DeferScroll(segment);
+            }
+
             return null;
         }
 
@@ -387,6 +425,43 @@ public partial class TranscriptPage : UserControl
     /// </summary>
     private void NotePageScroll() =>
         _pageScrollUntil = Environment.TickCount64 + PageScrollGrace;
+
+    /// <summary>
+    /// Finishes a scroll once the layout has made the row it goes to.
+    ///
+    /// A line that is not in the list yet is brought in with `ScrollIntoView`,
+    /// which leaves it at the edge of the pane. The offset that puts it a fifth
+    /// down cannot be worked out before the row is made and arranged, so the
+    /// page asks again from the layout.
+    /// </summary>
+    private void DeferScroll(TranscriptSegmentViewModel segment)
+    {
+        _deferredSegment = segment;
+
+        if (_deferredScrollPending)
+        {
+            return;
+        }
+
+        _deferredScrollPending = true;
+        LayoutUpdated += OnDeferredScroll;
+    }
+
+    /// <summary>The row of the deferred line is made and arranged: the scroll is finished.</summary>
+    private void OnDeferredScroll(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= OnDeferredScroll;
+        _deferredScrollPending = false;
+
+        if (_deferredSegment is not { } segment || !_viewModel.AutoScroll)
+        {
+            return;
+        }
+
+        // Nothing is deferred from here on: if a pane still cannot scroll, it
+        // stays where the list left it rather than asking for another layout.
+        ScrollToSegmentCore(segment, allowDefer: false);
+    }
 
     /// <summary>
     /// A scroll that is not the one of the page was made by the user. The pane
