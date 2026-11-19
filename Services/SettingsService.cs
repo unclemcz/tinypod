@@ -63,6 +63,12 @@ public static class SettingsService
     /// <summary>The language the transcript is translated into.</summary>
     public static string TranslationTargetLanguage { get; private set; } = TranslationLanguages.Default;
 
+    /// <summary>The address of the dictionary the transcript page looks words up in.</summary>
+    public static string DictionaryEndpoint { get; private set; } = DefaultDictionaryEndpoint;
+
+    /// <summary>The dictionary API when nothing else was chosen.</summary>
+    public const string DefaultDictionaryEndpoint = "https://www.gkzhenti.cn/ecdict/dict/";
+
     /// <summary>
     /// How many requests to the translation API may be on their way at the same time.
     /// </summary>
@@ -337,6 +343,29 @@ public static class SettingsService
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Stores the address of the dictionary API. An empty value falls back to the
+    /// default one, so the box can be cleared without turning the lookup off.
+    /// </summary>
+    public static void SetDictionaryEndpoint(string? endpoint)
+    {
+        var newEndpoint = endpoint?.Trim() ?? string.Empty;
+
+        if (newEndpoint.Length == 0)
+        {
+            newEndpoint = DefaultDictionaryEndpoint;
+        }
+
+        if (string.Equals(newEndpoint, DictionaryEndpoint, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        DictionaryEndpoint = newEndpoint;
+        Save();
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
     /// <summary>Stores the engine the transcription runs on.</summary>
     public static void SetTranscriptionEngine(WhisperEngine engine)
     {
@@ -588,6 +617,12 @@ public static class SettingsService
                     MaxTranslationConcurrency);
             }
 
+            var dictionary = settings.DictionaryEndpoint?.Trim();
+            if (!string.IsNullOrEmpty(dictionary))
+            {
+                DictionaryEndpoint = dictionary;
+            }
+
             if (Enum.TryParse<WhisperEngine>(settings.TranscriptionEngine, out var engine))
             {
                 TranscriptionEngine = engine;
@@ -653,6 +688,7 @@ public static class SettingsService
                 TranslationTargetLanguage,
                 TranslationConcurrency,
                 new Dictionary<string, TranslationProfile>(Profiles, StringComparer.Ordinal),
+                DictionaryEndpoint,
                 TranscriptionEngine.ToString(),
                 WhisperModel,
                 AudioLanguage,
@@ -685,6 +721,7 @@ public static class SettingsService
         string? TranslationTargetLanguage,
         int? TranslationConcurrency,
         Dictionary<string, TranslationProfile>? TranslationProfiles,
+        string? DictionaryEndpoint,
         string? TranscriptionEngine,
         string? WhisperModel,
         string? AudioLanguage,

@@ -30,6 +30,9 @@ public partial class App : Application
     /// <summary>Talks to the translation API.</summary>
     public TranslationClient Translation { get; }
 
+    /// <summary>Looks words up in the dictionary API.</summary>
+    public DictionaryClient Dictionary { get; }
+
     /// <summary>Translates a transcript with the API.</summary>
     public TranscriptTranslator Translator { get; }
 
@@ -84,6 +87,7 @@ public partial class App : Application
         Downloads = new EpisodeDownloadService();
         Player = new AudioPlayerService();
         Translation = new TranslationClient();
+        Dictionary = new DictionaryClient();
         Translator = new TranscriptTranslator(Translation);
         Models = new WhisperModelService();
         Transcriber = new WhisperTranscriber(Models);
@@ -97,9 +101,9 @@ public partial class App : Application
         ManageViewModel = new ManageViewModel(Subscriptions, Covers, PodcastSearch);
         PlayerViewModel = new PlayerViewModel(Player, History);
         SubscriptionsViewModel = new SubscriptionsViewModel(Subscriptions, Covers, Downloads, PlayerViewModel);
-        SettingsViewModel = new SettingsViewModel(Translation, Models, Subscriptions, Storage);
+        SettingsViewModel = new SettingsViewModel(Translation, Dictionary, Models, Subscriptions, Storage);
         TranscriptViewModel = new TranscriptViewModel(
-            Subscriptions, Transcripts, Models, Transcriber, Translator, Converter, PlayerViewModel);
+            Subscriptions, Transcripts, Models, Transcriber, Translator, Converter, PlayerViewModel, Dictionary);
         HistoryViewModel = new HistoryViewModel(History, Subscriptions);
         BatchViewModel = new BatchViewModel(Subscriptions, Batch, Transcripts);
 

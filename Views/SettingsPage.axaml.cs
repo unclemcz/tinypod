@@ -39,6 +39,7 @@ public partial class SettingsPage : UserControl
             NavDownloads,
             NavTranscription,
             NavTranslation,
+            NavDictionary,
             NavStorage,
             NavAbout,
         });
@@ -371,6 +372,24 @@ public partial class SettingsPage : UserControl
         _viewModel.ApplyTranslationSettings();
     }
 
+    /// <summary>Applies the dictionary address when Enter is pressed in the box.</summary>
+    private void OnDictionaryKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _viewModel.ApplyDictionarySettings();
+    }
+
+    /// <summary>Applies the dictionary address when the box is left.</summary>
+    private void OnDictionaryLostFocus(object? sender, RoutedEventArgs e)
+    {
+        _viewModel.ApplyDictionarySettings();
+    }
+
     /// <summary>Fills in the endpoint and the model of the service that was picked.</summary>
     private void OnTranslationServiceChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -471,6 +490,7 @@ public partial class SettingsPage : UserControl
             "downloads" => DownloadsCard,
             "transcription" => TranscriptionCard,
             "translation" => TranslationCard,
+            "dictionary" => DictionaryCard,
             "storage" => StorageCard,
             "about" => AboutCard,
             _ => null,

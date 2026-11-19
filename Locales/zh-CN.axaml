@@ -54,6 +54,18 @@
     <x:String x:Key="L.Common.Bytes">字节</x:String>
     <x:String x:Key="L.Common.Megabytes">MB</x:String>
     <x:String x:Key="L.Common.Gigabytes">GB</x:String>
+    <x:String x:Key="L.Dictionary.BadEndpoint">接口地址不是有效的网址。</x:String>
+    <x:String x:Key="L.Dictionary.Close">关闭</x:String>
+    <x:String x:Key="L.Dictionary.EmptyResult">接口没有返回词条</x:String>
+    <x:String x:Key="L.Dictionary.Endpoint">接口地址</x:String>
+    <x:String x:Key="L.Dictionary.Failed">查询失败：{0}</x:String>
+    <x:String x:Key="L.Dictionary.NotFound">词典中没有找到这个词</x:String>
+    <x:String x:Key="L.Dictionary.Querying">查询中…</x:String>
+    <x:String x:Key="L.Dictionary.ResultTitle">词典验证结果</x:String>
+    <x:String x:Key="L.Dictionary.Timeout">请求超时，请检查接口地址和网络。</x:String>
+    <x:String x:Key="L.Dictionary.ValidateFailed">验证失败：{0}</x:String>
+    <x:String x:Key="L.Dictionary.ValidateSucceeded">验证成功，接口返回：{0}</x:String>
+    <x:String x:Key="L.Dictionary.ValidatingHint">正在连接词典接口，请稍候…</x:String>
     <x:String x:Key="L.Downloads.Directory">下载目录</x:String>
     <x:String x:Key="L.History.Subtitle">收听时长、转写与下载统计</x:String>
     <x:String x:Key="L.History.ThisWeek">本周收听时长</x:String>
@@ -165,6 +177,8 @@
     <x:String x:Key="L.Settings.About">关于</x:String>
     <x:String x:Key="L.Settings.AboutHint">版本信息与开源许可</x:String>
     <x:String x:Key="L.Settings.CheckUpdates">启动时检查更新</x:String>
+    <x:String x:Key="L.Settings.Dictionary">词典</x:String>
+    <x:String x:Key="L.Settings.DictionaryHint">选中原文中的单词，查询词典释义</x:String>
     <x:String x:Key="L.Settings.Downloads">下载</x:String>
     <x:String x:Key="L.Settings.DownloadsHint">控制音频文件的获取与清理策略</x:String>
     <x:String x:Key="L.Settings.General">常规</x:String>

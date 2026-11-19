@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Globalization;
+using tinypod.Models;
 using tinypod.Services;
 
 namespace tinypod.ViewModels;
@@ -9,7 +10,10 @@ namespace tinypod.ViewModels;
 public enum SettingsDialog
 {
     None,
-    TranslationResult,
+
+    /// <summary>The outcome of a validation — the translation API or the dictionary.</summary>
+    ValidationResult,
+
     ModelDownloadConfirm,
     ModelDownloadFinished,
     ModelDownloadFailed,
@@ -20,7 +24,18 @@ public enum SettingsDialog
 /// <summary>Drives the settings page.</summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
+    /// <summary>The word the dictionary is asked about when its address is checked.</summary>
+    private const string DictionaryTestWord = "hello";
+
+    /// <summary>The validation the result dialog belongs to.</summary>
+    private enum ValidationSource
+    {
+        Translation,
+        Dictionary,
+    }
+
     private readonly TranslationClient _translation;
+    private readonly DictionaryClient _dictionary;
     private readonly WhisperModelService _models;
     private readonly SubscriptionService _subscriptions;
     private readonly StorageService _storage;
@@ -36,6 +51,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The reply of the API, or the reason it did not answer.</summary>
     private string _detail = string.Empty;
 
+    /// <summary>Which validation <see cref="_detail"/> came from.</summary>
+    private ValidationSource _resultSource;
+
     /// <summary>The width of the progress bar of the model download, in pixels.</summary>
     private double _progressTrackWidth;
 
@@ -47,11 +65,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         TranslationClient translation,
+        DictionaryClient dictionary,
         WhisperModelService models,
         SubscriptionService subscriptions,
         StorageService storage)
     {
         _translation = translation;
+        _dictionary = dictionary;
         _models = models;
         _subscriptions = subscriptions;
         _storage = storage;
@@ -96,6 +116,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     private int _translationConcurrency = SettingsService.DefaultTranslationConcurrency;
+
+    // ---------------------------------------------------------------- dictionary
+
+    /// <summary>The address of the dictionary the transcript page looks words up in.</summary>
+    [ObservableProperty]
+    private string _dictionaryEndpoint = string.Empty;
 
     // ---------------------------------------------------------- transcription
 
@@ -205,8 +231,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>True when a dialog is open.</summary>
     public bool IsDialogOpen => Dialog != SettingsDialog.None;
 
-    /// <summary>True when the dialog shows the outcome of the translation check.</summary>
-    public bool IsTranslationResult => Dialog == SettingsDialog.TranslationResult;
+    /// <summary>True when the dialog shows the outcome of a validation.</summary>
+    public bool IsValidationResult => Dialog == SettingsDialog.ValidationResult;
 
     /// <summary>True when the dialog asks whether the model should be downloaded.</summary>
     public bool IsModelDownloadConfirm => Dialog == SettingsDialog.ModelDownloadConfirm;
@@ -228,7 +254,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnDialogChanged(SettingsDialog value)
     {
         OnPropertyChanged(nameof(IsDialogOpen));
-        OnPropertyChanged(nameof(IsTranslationResult));
+        OnPropertyChanged(nameof(IsValidationResult));
         OnPropertyChanged(nameof(IsModelDownloadConfirm));
         OnPropertyChanged(nameof(IsCleanUpConfirm));
         OnPropertyChanged(nameof(IsPlainDialog));
@@ -273,6 +299,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         TranslationApiKey = SettingsService.TranslationApiKey;
         TranslationTargetLanguageIndex = IndexOfLanguage(SettingsService.TranslationTargetLanguage);
         TranslationConcurrency = SettingsService.TranslationConcurrency;
+
+        DictionaryEndpoint = SettingsService.DictionaryEndpoint;
 
         TranscriptionEngineIndex = SettingsService.TranscriptionEngine == WhisperEngine.OpenAi ? 1 : 0;
         WhisperModelIndex = IndexOfModel(SettingsService.WhisperModel);
@@ -340,6 +368,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         ApplyTranslationSettings();
     }
 
+    // ------------------------------------------------------------- dictionary
+
+    /// <summary>
+    /// Stores the address of the dictionary. An empty box falls back to the default
+    /// address, and the box shows the one that is in use.
+    /// </summary>
+    public void ApplyDictionarySettings()
+    {
+        SettingsService.SetDictionaryEndpoint(DictionaryEndpoint);
+        DictionaryEndpoint = SettingsService.DictionaryEndpoint;
+    }
+
     // ---------------------------------------------------------- transcription
 
     /// <summary>Stores the engine the transcription runs on.</summary>
@@ -398,33 +438,26 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         ApplyTranslationSettings();
 
-        var endpoint = TranslationEndpoint.Trim();
-        var model = TranslationModel.Trim();
-        var key = TranslationApiKey.Trim();
-
-        if (endpoint.Length == 0 || model.Length == 0 || key.Length == 0)
-        {
-            ShowResult(false, LocalizationService.Translate("L.Translation.MissingConfig"));
-            return;
-        }
-
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        {
-            ShowResult(false, LocalizationService.Translate("L.Translation.BadEndpoint"));
-            return;
-        }
-
-        IsValidating = true;
-        _outcome = null;
-        _detail = string.Empty;
-        ValidationSucceeded = false;
-        DialogTitle = LocalizationService.Translate("L.Translation.ResultTitle");
-        DialogMessage = LocalizationService.Translate("L.Translation.ValidatingHint");
-        Dialog = SettingsDialog.TranslationResult;
+        BeginValidation(ValidationSource.Translation);
 
         try
         {
+            var endpoint = TranslationEndpoint.Trim();
+            var model = TranslationModel.Trim();
+            var key = TranslationApiKey.Trim();
+
+            if (endpoint.Length == 0 || model.Length == 0 || key.Length == 0)
+            {
+                ShowResult(false, LocalizationService.Translate("L.Translation.MissingConfig"));
+                return;
+            }
+
+            if (!IsHttpEndpoint(endpoint))
+            {
+                ShowResult(false, LocalizationService.Translate("L.Translation.BadEndpoint"));
+                return;
+            }
+
             var answer = await _translation.CheckAsync(
                 endpoint,
                 key,
@@ -449,6 +482,52 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (UriFormatException)
         {
             ShowResult(false, LocalizationService.Translate("L.Translation.BadEndpoint"));
+        }
+        finally
+        {
+            IsValidating = false;
+        }
+    }
+
+    /// <summary>
+    /// Asks the dictionary whether its address works. The endpoint is tried with one
+    /// short word; an answer without entries still proves that the dictionary is
+    /// there, so it is a success with a note that the entry was empty.
+    /// </summary>
+    [RelayCommand]
+    private async Task ValidateDictionaryAsync()
+    {
+        ApplyDictionarySettings();
+
+        BeginValidation(ValidationSource.Dictionary);
+
+        try
+        {
+            var endpoint = DictionaryEndpoint.Trim();
+
+            if (!IsHttpEndpoint(endpoint))
+            {
+                ShowResult(false, LocalizationService.Translate("L.Dictionary.BadEndpoint"));
+                return;
+            }
+
+            var answer = await _dictionary.LookupAsync(DictionaryTestWord, _cancellation.Token);
+
+            ShowResult(
+                answer.Succeeded,
+                answer.Succeeded ? Describe(answer.Entries) : answer.Error);
+        }
+        catch (OperationCanceledException) when (!_cancellation.IsCancellationRequested)
+        {
+            ShowResult(false, LocalizationService.Translate("L.Dictionary.Timeout"));
+        }
+        catch (OperationCanceledException)
+        {
+            ShowResult(false, LocalizationService.Translate("L.Translation.Cancelled"));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ShowResult(false, ex.Message);
         }
         finally
         {
@@ -649,7 +728,75 @@ public sealed partial class SettingsViewModel : ObservableObject
                LocalizationService.Translate("L.Common.Bytes");
     }
 
-    // --------------------------------------------------------------- result
+    // ------------------------------------------------------------ validation
+
+    /// <summary>Opens the result dialog for a validation that is about to run.</summary>
+    private void BeginValidation(ValidationSource source)
+    {
+        _resultSource = source;
+        _outcome = null;
+        _detail = string.Empty;
+        ValidationSucceeded = false;
+        IsValidating = true;
+
+        DialogTitle = LocalizationService.Translate(TitleKey(source));
+        DialogMessage = LocalizationService.Translate(
+            source == ValidationSource.Dictionary
+                ? "L.Dictionary.ValidatingHint"
+                : "L.Translation.ValidatingHint");
+        Dialog = SettingsDialog.ValidationResult;
+    }
+
+    private static string TitleKey(ValidationSource source) =>
+        source == ValidationSource.Dictionary
+            ? "L.Dictionary.ResultTitle"
+            : "L.Translation.ResultTitle";
+
+    /// <summary>True when the address is one the HTTP client can post to.</summary>
+    private static bool IsHttpEndpoint(string endpoint) =>
+        Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    /// <summary>
+    /// One line about what the dictionary answered for the test word — what the
+    /// result dialog shows when the address works.
+    /// </summary>
+    private static string Describe(IReadOnlyList<DictionaryEntry> entries)
+    {
+        if (entries.Count == 0)
+        {
+            return LocalizationService.Translate("L.Dictionary.EmptyResult");
+        }
+
+        var entry = entries[0];
+        var parts = new List<string>(3);
+
+        if (entry.Word.Length > 0)
+        {
+            parts.Add(entry.Word);
+        }
+
+        if (entry.Phonetic.Length > 0)
+        {
+            parts.Add($"[{entry.Phonetic}]");
+        }
+
+        if (entry.Translation.Length > 0)
+        {
+            parts.Add(entry.Translation.Replace("\n", " / "));
+        }
+
+        var summary = string.Join(" · ", parts);
+
+        if (summary.Length == 0)
+        {
+            return LocalizationService.Translate("L.Dictionary.EmptyResult");
+        }
+
+        const int maxSummary = 240;
+
+        return summary.Length <= maxSummary ? summary : summary[..maxSummary] + "…";
+    }
 
     /// <summary>Remembers the outcome and shows it.</summary>
     private void ShowResult(bool succeeded, string detail)
@@ -660,17 +807,30 @@ public sealed partial class SettingsViewModel : ObservableObject
         UpdateResultText();
     }
 
-    /// <summary>Builds the text of the dialog from the outcome of the API.</summary>
+    /// <summary>Builds the text of the dialog from the outcome of the validation.</summary>
     private void UpdateResultText()
     {
-        if (_outcome is not { } outcome)
+        if (_outcome is null && !IsValidating)
         {
+            // No validation has run since the app started.
             return;
         }
 
-        DialogTitle = LocalizationService.Translate("L.Translation.ResultTitle");
+        var dictionary = _resultSource == ValidationSource.Dictionary;
+        DialogTitle = LocalizationService.Translate(TitleKey(_resultSource));
+
+        if (_outcome is not { } outcome)
+        {
+            // The validation is still running: the hint is the text of the dialog.
+            DialogMessage = LocalizationService.Translate(
+                dictionary ? "L.Dictionary.ValidatingHint" : "L.Translation.ValidatingHint");
+            return;
+        }
+
         DialogMessage = LocalizationService.Format(
-            outcome ? "L.Translation.ValidateSucceeded" : "L.Translation.ValidateFailed",
+            dictionary
+                ? (outcome ? "L.Dictionary.ValidateSucceeded" : "L.Dictionary.ValidateFailed")
+                : (outcome ? "L.Translation.ValidateSucceeded" : "L.Translation.ValidateFailed"),
             _detail);
 
         ValidationSucceeded = outcome;

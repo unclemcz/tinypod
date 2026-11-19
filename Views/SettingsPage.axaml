@@ -44,6 +44,10 @@
                               Click="OnNavClick">
                     <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Translation}"/>
                 </ToggleButton>
+                <ToggleButton Name="NavDictionary" Classes="nav" Tag="dictionary"
+                              Click="OnNavClick">
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Dictionary}"/>
+                </ToggleButton>
                 <ToggleButton Name="NavStorage" Classes="nav" Tag="storage"
                               Click="OnNavClick">
                     <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Storage}"/>
@@ -288,6 +292,31 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- ================ 词典 ================ -->
+                    <!-- The address of the dictionary the transcript page looks
+                         words up in. The lookup itself needs nothing else. -->
+                    <Border Classes="card" Padding="18,16" Name="DictionaryCard">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{DynamicResource L.Settings.Dictionary}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.DictionaryHint}" Classes="meta"/>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="210,*">
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Dictionary.Endpoint}"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                                    <TextBox Grid.Column="0" Name="DictionaryEndpointBox"
+                                             Text="{Binding DictionaryEndpoint, Mode=TwoWay}"
+                                             KeyDown="OnDictionaryKeyDown" LostFocus="OnDictionaryLostFocus"/>
+                                    <Button Grid.Column="1" Classes="ghost"
+                                            Content="{DynamicResource L.Common.Validate}" Margin="8,0,0,0"
+                                            Command="{Binding ValidateDictionaryCommand}"/>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
                     <!-- ================ 存储 ================ -->
                     <Border Classes="card" Padding="18,16" Name="StorageCard">
                         <StackPanel Spacing="14">
@@ -347,7 +376,7 @@
                         <Border Classes="pill"
                                 Classes.success="{Binding ValidationSucceeded}"
                                 Classes.danger="{Binding ValidationFailed}"
-                                IsVisible="{Binding IsTranslationResult}">
+                                IsVisible="{Binding IsValidationResult}">
                             <TextBlock Text="{Binding ResultPillText}" Classes="pill"/>
                         </Border>
                         <TextBlock Text="{Binding DialogTitle}" Classes="sectionTitle"/>

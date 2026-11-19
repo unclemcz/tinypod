@@ -1,7 +1,10 @@
 using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using tinypod.ViewModels;
 
 namespace tinypod.Views;
@@ -87,6 +90,12 @@ public partial class TranscriptPage : UserControl
     /// <summary>True while the page is not on screen: nothing it does is the user's.</summary>
     private bool _detached;
 
+    /// <summary>Where the card of the word lookup stands: the place of the click.</summary>
+    private Point _lookupAnchor;
+
+    /// <summary>True while a layout pass will put the card in place.</summary>
+    private bool _lookupPlacePending;
+
     public TranscriptPage()
     {
         InitializeComponent();
@@ -100,6 +109,9 @@ public partial class TranscriptPage : UserControl
         {
             if (e.PropertyName == nameof(TranscriptViewModel.ViewMode))
             {
+                // The card belongs to the original text, and that pane may be
+                // gone now.
+                _viewModel.Lookup.Dismiss();
                 ApplyViewMode();
             }
             else if (e.PropertyName == nameof(TranscriptViewModel.SelectedEpisode))
@@ -113,7 +125,9 @@ public partial class TranscriptPage : UserControl
             {
                 // The text is bigger or smaller now, so the lines stand
                 // somewhere else: the panes are put back on the line of the
-                // playback once the new size is measured.
+                // playback once the new size is measured. The card of a word
+                // would stand beside a word that moved away.
+                _viewModel.Lookup.Dismiss();
                 LayoutUpdated += OnFontSizeChanged;
             }
             else if (e.PropertyName == nameof(TranscriptViewModel.AutoScroll))
@@ -132,6 +146,35 @@ public partial class TranscriptPage : UserControl
 
         TranslationScroll.ScrollChanged += (_, e) =>
             OnUserScroll(TranslationScroll, e, ref _translationOffset, ref _translationTakenOver);
+
+        // A word of the original text is looked up when the pointer is let go. The
+        // block handles the release itself, so the handler is asked for the events
+        // that were handled as well.
+        OriginalList.AddHandler(
+            InputElement.PointerReleasedEvent,
+            OnOriginalPointerReleased,
+            RoutingStrategies.Bubble,
+            handledEventsToo: true);
+
+        // A press outside the card closes it. The click is not marked handled: the
+        // word under it is still looked up.
+        AddHandler(InputElement.PointerPressedEvent, OnPagePointerPressed, RoutingStrategies.Tunnel);
+
+        // The card has to stand beside the word when the window is resized, and the
+        // answer is oftentimes taller than the line with the word on it.
+        LookupLayer.SizeChanged += (_, _) => PlaceLookupCardSoon();
+
+        _viewModel.Lookup.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(WordLookupViewModel.IsOpen)
+                or nameof(WordLookupViewModel.IsLoading)
+                or nameof(WordLookupViewModel.HasEntries)
+                or nameof(WordLookupViewModel.IsNotFound)
+                or nameof(WordLookupViewModel.HasError))
+            {
+                PlaceLookupCardSoon();
+            }
+        };
 
         ApplyViewMode();
     }
@@ -161,6 +204,9 @@ public partial class TranscriptPage : UserControl
         // The page is being taken apart: a scroll of that moment is not the user's
         // and must not take the follow of the playback away while the page is gone.
         _detached = true;
+
+        // The card does not outlive the page it belongs to.
+        _viewModel.Lookup.Dismiss();
     }
 
     /// <summary>
@@ -542,5 +588,147 @@ public partial class TranscriptPage : UserControl
         // The user has taken a pane over: the follow of the playback is put off
         // with it, so that the checkbox says what happens.
         _viewModel.NotifyUserScroll(_originalTakenOver || _translationTakenOver);
+
+        // The text the card belongs to has moved away from under it.
+        _viewModel.Lookup.Dismiss();
+    }
+
+    // ------------------------------------------------------------ word lookup
+
+    /// <summary>
+    /// A word of the original text was clicked or selected: the card is opened on
+    /// it.
+    /// </summary>
+    private void OnOriginalPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual source)
+        {
+            return;
+        }
+
+        // The event may come from the text presenter inside the block.
+        var block = source as SelectableTextBlock
+                    ?? source.GetVisualAncestors().OfType<SelectableTextBlock>().FirstOrDefault();
+
+        if (block is null)
+        {
+            return;
+        }
+
+        var word = WordPicker.Pick(block, e);
+
+        if (word.Length == 0)
+        {
+            return;
+        }
+
+        _lookupAnchor = e.GetPosition(LookupLayer);
+        _ = _viewModel.Lookup.LookupAsync(word);
+        PlaceLookupCardSoon();
+    }
+
+    /// <summary>
+    /// A press outside the card closes it. The close button and the text inside the
+    /// card are left alone.
+    /// </summary>
+    private void OnPagePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_viewModel.Lookup.IsOpen && !LookupCard.IsPointerOver)
+        {
+            _viewModel.Lookup.Dismiss();
+        }
+    }
+
+    /// <summary>
+    /// Puts the card where it can stand now, and again after the layout that
+    /// measures what its answer made of it.
+    /// </summary>
+    private void PlaceLookupCardSoon()
+    {
+        if (!_viewModel.Lookup.IsOpen)
+        {
+            return;
+        }
+
+        PlaceLookupCard();
+
+        if (_lookupPlacePending)
+        {
+            return;
+        }
+
+        _lookupPlacePending = true;
+        LayoutUpdated += OnLookupLayoutUpdated;
+    }
+
+    private void OnLookupLayoutUpdated(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= OnLookupLayoutUpdated;
+        _lookupPlacePending = false;
+        PlaceLookupCard();
+    }
+
+    /// <summary>
+    /// Puts the card beside the word that was clicked: to its right and below it,
+    /// and on the other side when the page has no room there. The card is kept
+    /// inside the page.
+    /// </summary>
+    private void PlaceLookupCard()
+    {
+        if (!_viewModel.Lookup.IsOpen)
+        {
+            return;
+        }
+
+        var layer = LookupLayer.Bounds;
+
+        if (layer.Width <= 0 || layer.Height <= 0)
+        {
+            return;
+        }
+
+        const double gap = 12;
+        const double margin = 8;
+        const double preferredWidth = 360;
+
+        // The page may be narrower than the card, and the card must not hang out
+        // of it.
+        var width = Math.Clamp(preferredWidth, 200, Math.Max(200, layer.Width - margin * 2));
+
+        if (Math.Abs(LookupCard.Width - width) > 0.5)
+        {
+            LookupCard.Width = width;
+        }
+
+        LookupCard.MaxHeight = Math.Max(120, layer.Height - margin * 2);
+        LookupCard.Measure(new Size(width, LookupCard.MaxHeight));
+
+        var size = LookupCard.DesiredSize;
+
+        if (size.Width <= 0 || size.Height <= 0)
+        {
+            return;
+        }
+
+        var x = _lookupAnchor.X + gap;
+
+        if (x + size.Width > layer.Width - margin)
+        {
+            x = _lookupAnchor.X - size.Width - gap;
+        }
+
+        x = Math.Clamp(x, margin, Math.Max(margin, layer.Width - size.Width - margin));
+
+        var y = _lookupAnchor.Y + 18;
+
+        if (y + size.Height > layer.Height - margin)
+        {
+            y = _lookupAnchor.Y - size.Height - gap;
+        }
+
+        y = Math.Clamp(y, margin, Math.Max(margin, layer.Height - size.Height - margin));
+
+        Canvas.SetLeft(LookupCard, x);
+        Canvas.SetTop(LookupCard, y);
     }
 }

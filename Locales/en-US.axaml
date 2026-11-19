@@ -54,6 +54,18 @@
     <x:String x:Key="L.Common.Bytes">B</x:String>
     <x:String x:Key="L.Common.Megabytes">MB</x:String>
     <x:String x:Key="L.Common.Gigabytes">GB</x:String>
+    <x:String x:Key="L.Dictionary.BadEndpoint">The endpoint is not a valid URL.</x:String>
+    <x:String x:Key="L.Dictionary.Close">Close</x:String>
+    <x:String x:Key="L.Dictionary.EmptyResult">the dictionary returned no entries</x:String>
+    <x:String x:Key="L.Dictionary.Endpoint">Endpoint</x:String>
+    <x:String x:Key="L.Dictionary.Failed">Lookup failed: {0}</x:String>
+    <x:String x:Key="L.Dictionary.NotFound">No entry was found in the dictionary.</x:String>
+    <x:String x:Key="L.Dictionary.Querying">Looking up…</x:String>
+    <x:String x:Key="L.Dictionary.ResultTitle">Dictionary validation</x:String>
+    <x:String x:Key="L.Dictionary.Timeout">The request timed out. Check the endpoint and the network.</x:String>
+    <x:String x:Key="L.Dictionary.ValidateFailed">Validation failed: {0}</x:String>
+    <x:String x:Key="L.Dictionary.ValidateSucceeded">Validation succeeded. The dictionary replied: {0}</x:String>
+    <x:String x:Key="L.Dictionary.ValidatingHint">Connecting to the dictionary, please wait…</x:String>
     <x:String x:Key="L.Downloads.Directory">Download folder</x:String>
     <x:String x:Key="L.History.Subtitle">Listening time, transcriptions and downloads</x:String>
     <x:String x:Key="L.History.ThisWeek">Listened this week</x:String>
@@ -165,6 +177,8 @@
     <x:String x:Key="L.Settings.About">About</x:String>
     <x:String x:Key="L.Settings.AboutHint">Version information and open-source licences</x:String>
     <x:String x:Key="L.Settings.CheckUpdates">Check for updates on startup</x:String>
+    <x:String x:Key="L.Settings.Dictionary">Dictionary</x:String>
+    <x:String x:Key="L.Settings.DictionaryHint">Select a word in the original text and look it up in the dictionary</x:String>
     <x:String x:Key="L.Settings.Downloads">Downloads</x:String>
     <x:String x:Key="L.Settings.DownloadsHint">Control how audio is fetched and cleaned up</x:String>
     <x:String x:Key="L.Settings.General">General</x:String>

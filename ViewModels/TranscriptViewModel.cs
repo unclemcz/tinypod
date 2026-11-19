@@ -64,6 +64,12 @@ public sealed partial class TranscriptViewModel : ObservableObject
     /// </summary>
     public TranscriptSegmentViewModel? CurrentSegment => _currentSegment;
 
+    /// <summary>
+    /// The word the user clicked in the original text, and what the dictionary says
+    /// about it. The page opens its card from this.
+    /// </summary>
+    public WordLookupViewModel Lookup { get; }
+
     public TranscriptViewModel(
         SubscriptionService service,
         TranscriptService transcripts,
@@ -71,7 +77,8 @@ public sealed partial class TranscriptViewModel : ObservableObject
         WhisperTranscriber transcriber,
         TranscriptTranslator translator,
         AudioConverter converter,
-        PlayerViewModel player)
+        PlayerViewModel player,
+        DictionaryClient dictionary)
     {
         _service = service;
         _transcripts = transcripts;
@@ -80,6 +87,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         _translator = translator;
         _converter = converter;
         _player = player;
+        Lookup = new WordLookupViewModel(dictionary);
 
         // The playback moves on the thread of the player, but the panes live on the UI
         // thread.
@@ -517,6 +525,10 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
     partial void OnSelectedEpisodeChanged(TranscriptEpisodeViewModel? value)
     {
+        // The card belongs to the text that was on the screen: another transcript
+        // is another text.
+        Lookup.Dismiss();
+
         LoadSegments(value);
 
         // The episode that is picked here is the one the player bar holds, so

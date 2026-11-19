@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:tinypod.ViewModels"
+             xmlns:models="using:tinypod.Models"
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="740"
              x:Class="tinypod.Views.TranscriptPage"
              x:DataType="vm:TranscriptViewModel">
@@ -154,8 +155,12 @@
                                             <Grid ColumnDefinitions="Auto,*">
                                                 <TextBlock Grid.Column="0" Text="{Binding StartText}" Classes="faint" Width="42" VerticalAlignment="Top"
                                                            FontSize="{Binding MetaFontSize}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Text}"
-                                                           FontSize="{Binding FontSize}" TextWrapping="Wrap" LineHeight="{Binding LineHeight}"/>
+                                                <!-- The original text can be selected, so a word can
+                                                     be looked up in the dictionary — see WordPicker
+                                                     and the card at the bottom of the page. -->
+                                                <SelectableTextBlock Grid.Column="1" Text="{Binding Text}"
+                                                                     FontSize="{Binding FontSize}" TextWrapping="Wrap"
+                                                                     LineHeight="{Binding LineHeight}"/>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -215,5 +220,53 @@
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding StatsText}" Classes="faint"/>
         </Grid>
+
+        <!-- ======================= Word lookup card ======================= -->
+        <!-- One card for the whole page: the page puts it next to the word that
+             was clicked in the original text. It is an overlay and not a
+             ToolTip/Popup, so the click that opens it is not cancelled and it is
+             not a window of its own on X11. -->
+        <Canvas Grid.RowSpan="4" Name="LookupLayer" Panel.ZIndex="20">
+            <Border Name="LookupCard" Classes="card" Width="360" Padding="14,12"
+                    DataContext="{Binding Lookup}" IsVisible="{Binding IsOpen}"
+                    BoxShadow="0 8 28 0 #40000000">
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Word}" FontSize="16" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="iconOnly" Command="{Binding CloseCommand}"
+                                AutomationProperties.Name="{DynamicResource L.Dictionary.Close}">
+                            <PathIcon Data="{StaticResource IconCancel}" Width="12" Height="12"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </Button>
+                    </Grid>
+
+                    <TextBlock Text="{DynamicResource L.Dictionary.Querying}" Classes="meta"
+                               IsVisible="{Binding IsLoading}"/>
+                    <TextBlock Text="{DynamicResource L.Dictionary.NotFound}" Classes="meta"
+                               IsVisible="{Binding IsNotFound}"/>
+                    <TextBlock Text="{Binding ErrorText}" Classes="meta" TextWrapping="Wrap"
+                               IsVisible="{Binding HasError}"/>
+
+                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                                  IsVisible="{Binding HasEntries}">
+                        <ItemsControl ItemsSource="{Binding Entries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:DictionaryEntry">
+                                    <StackPanel Spacing="4" Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding Word}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Phonetic}" Classes="faint"
+                                                       IsVisible="{Binding HasPhonetic}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Translation}" TextWrapping="Wrap" LineHeight="20"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </Canvas>
     </Grid>
 </UserControl>
