@@ -75,6 +75,14 @@ public static class HttpClientProvider
         /// </summary>
         public Uri GetProxy(Uri destination)
         {
+            // A service on this machine — a local Ollama, for instance — is reached
+            // directly: sending it through a proxy usually fails, and there is
+            // nothing the proxy could do with a loopback address.
+            if (destination.IsLoopback)
+            {
+                return destination;
+            }
+
             switch (ProxyMode)
             {
                 case ProxyMode.System:
@@ -93,7 +101,7 @@ public static class HttpClientProvider
         }
 
         /// <summary>True when the request goes out directly.</summary>
-        public bool IsBypassed(Uri host) => ProxyMode == ProxyMode.None;
+        public bool IsBypassed(Uri host) => ProxyMode == ProxyMode.None || host.IsLoopback;
     }
 
     /// <summary>

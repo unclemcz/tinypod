@@ -42,6 +42,7 @@ public sealed class TranslationClient
         string endpoint,
         string apiKey,
         string model,
+        string provider,
         CancellationToken ct = default)
     {
         return await CompleteAsync(
@@ -49,6 +50,7 @@ public sealed class TranslationClient
             endpoint,
             apiKey,
             model,
+            provider,
             maxTokens: 16,
             ct);
     }
@@ -63,20 +65,11 @@ public sealed class TranslationClient
         string endpoint,
         string apiKey,
         string model,
+        string provider,
         int maxTokens = 4096,
         CancellationToken ct = default)
     {
-        var body = JsonSerializer.Serialize(new
-        {
-            model,
-            messages = new[]
-            {
-                new { role = "user", content = prompt },
-            },
-            max_tokens = maxTokens,
-            stream = false,
-            thinking = new { type = "disabled" },
-        });
+        var body = RequestBody(prompt, model, maxTokens, provider);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -127,6 +120,48 @@ public sealed class TranslationClient
                     : TranslationAnswer.Ok(reply);
             }
         }
+    }
+
+    /// <summary>
+    /// The body of a request. The service is told not to spend the budget of the
+    /// answer on reasoning before it: those tokens come out of <c>max_tokens</c>, and
+    /// with a small budget the answer comes back empty (<c>content</c> is "" and
+    /// <c>finish_reason</c> is "length"). DeepSeek is told with its own
+    /// <c>thinking</c> object. Ollama is told with <c>reasoning_effort: none</c>,
+    /// which its OpenAI-compatible API understands — its models reason by default,
+    /// and a local model is asked for a translation, not for its thoughts.
+    /// </summary>
+    private static string RequestBody(
+        string prompt,
+        string model,
+        int maxTokens,
+        string provider)
+    {
+        var messages = new[]
+        {
+            new { role = "user", content = prompt },
+        };
+
+        if (TranslationPresets.IsOllama(provider))
+        {
+            return JsonSerializer.Serialize(new
+            {
+                model,
+                messages,
+                max_tokens = maxTokens,
+                stream = false,
+                reasoning_effort = "none",
+            });
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            model,
+            messages,
+            max_tokens = maxTokens,
+            stream = false,
+            thinking = new { type = "disabled" },
+        });
     }
 
     /// <summary>

@@ -5,6 +5,12 @@ using Avalonia.Styling;
 namespace tinypod.Services;
 
 /// <summary>
+/// The endpoint, model and key that belong to one translation service. The values
+/// are kept as they were configured, so an empty model (Ollama's) stays empty.
+/// </summary>
+public sealed record TranslationProfile(string? Endpoint, string? Model, string? ApiKey);
+
+/// <summary>
 /// The settings of the app: the theme of the interface, the folder the episode audio is
 /// downloaded into and the settings of the translation.
 ///
@@ -22,6 +28,16 @@ public static class SettingsService
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
+
+    /// <summary>
+    /// The configuration of every translation service, by the name of the service.
+    ///
+    /// The service in use keeps its own in <see cref="TranslationEndpoint"/> and the
+    /// fields beside it; this is what the other services are remembered by, so a
+    /// switch away and back does not lose what was configured for them.
+    /// </summary>
+    private static readonly Dictionary<string, TranslationProfile> Profiles =
+        new(StringComparer.Ordinal);
 
     /// <summary>The theme in use.</summary>
     public static AppTheme Theme { get; private set; } = AppTheme.System;
@@ -212,8 +228,25 @@ public static class SettingsService
     }
 
     /// <summary>
-    /// Stores the settings of the translation. An empty endpoint or model falls back to
-    /// the ones of the service that is in use, so a half-filled form still works.
+    /// The configuration that is kept for a service, or null when it was never
+    /// configured. The values are handed back as they are — Ollama's model is
+    /// empty on purpose — so the caller only falls back when it gets null.
+    /// </summary>
+    public static TranslationProfile? GetTranslationProfile(string? provider) =>
+        !string.IsNullOrEmpty(provider) &&
+        Profiles.TryGetValue(provider, out var profile)
+            ? profile
+            : null;
+
+    /// <summary>
+    /// Stores the settings of the translation. An empty endpoint, model or key falls
+    /// back to the one of the service that is in use, so a half-filled form still
+    /// works. Ollama's model has no fallback: it is the one the user pulled, and only
+    /// the user knows its name.
+    ///
+    /// The configuration of every service is kept: switching the provider saves the
+    /// one that is being left under its own name and reads the one that is being
+    /// picked, so switching back puts the endpoint, the model and the key back.
     /// </summary>
     public static void SetTranslation(
         string? provider,
@@ -239,6 +272,11 @@ public static class SettingsService
             newModel = preset.Model;
         }
 
+        if (newKey.Length == 0)
+        {
+            newKey = preset.ApiKey;
+        }
+
         if (newLanguage.Length == 0)
         {
             newLanguage = TranslationLanguages.Default;
@@ -253,11 +291,26 @@ public static class SettingsService
             return;
         }
 
+        // The service is being switched: keep what the one that is left was
+        // configured with, so it is put back when it is picked again.
+        if (!string.Equals(preset.Name, TranslationProvider, StringComparison.Ordinal))
+        {
+            Profiles[TranslationProvider] = new TranslationProfile(
+                TranslationEndpoint,
+                TranslationModel,
+                TranslationApiKey);
+        }
+
         TranslationProvider = preset.Name;
         TranslationEndpoint = newEndpoint;
         TranslationModel = newModel;
         TranslationApiKey = newKey;
         TranslationTargetLanguage = newLanguage;
+
+        Profiles[TranslationProvider] = new TranslationProfile(
+            TranslationEndpoint,
+            TranslationModel,
+            TranslationApiKey);
 
         Save();
         Changed?.Invoke(null, EventArgs.Empty);
@@ -409,6 +462,13 @@ public static class SettingsService
         return trimmed;
     }
 
+    /// <summary>The value, or the fallback when it is missing or empty.</summary>
+    private static string ValueOr(string? value, string fallback)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        return trimmed.Length == 0 ? fallback : trimmed;
+    }
+
     /// <summary>%APPDATA%\tinypod\settings.json on Windows, ~/.config/tinypod/settings.json on Linux.</summary>
     private static string SettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -429,6 +489,28 @@ public static class SettingsService
             if (settings is null)
             {
                 return;
+            }
+
+            // The configuration of the services that are not in use. A profile that
+            // was written by hand may have been left half-filled, so a missing value
+            // falls back to the one of the preset — but an empty model stays empty
+            // when the preset names none (Ollama).
+            Profiles.Clear();
+
+            if (settings.TranslationProfiles is not null)
+            {
+                foreach (var (name, profile) in settings.TranslationProfiles)
+                {
+                    if (profile is null || TranslationPresets.Find(name) is not { } known)
+                    {
+                        continue;
+                    }
+
+                    Profiles[name] = new TranslationProfile(
+                        ValueOr(profile.Endpoint, known.Endpoint),
+                        ValueOr(profile.Model, known.Model),
+                        ValueOr(profile.ApiKey, known.ApiKey));
+                }
             }
 
             if (settings.Theme is { } theme && Enum.TryParse<AppTheme>(theme, out var parsed))
@@ -459,14 +541,36 @@ public static class SettingsService
             {
                 TranslationEndpoint = endpoint;
             }
+            else if (provider is not null)
+            {
+                TranslationEndpoint = provider.Endpoint;
+            }
 
             var model = settings.TranslationModel?.Trim();
             if (!string.IsNullOrEmpty(model))
             {
                 TranslationModel = model;
             }
+            else if (provider is not null)
+            {
+                // A model that is empty on purpose has to be read back as it is:
+                // Ollama's preset names none, and keeping the model of another
+                // service would send its name to the local API.
+                TranslationModel = provider.Model;
+            }
 
-            TranslationApiKey = settings.TranslationApiKey?.Trim() ?? string.Empty;
+            var apiKey = settings.TranslationApiKey?.Trim();
+            TranslationApiKey = string.IsNullOrEmpty(apiKey) && provider is not null
+                ? provider.ApiKey
+                : apiKey ?? string.Empty;
+
+            // The flat fields are the configuration of the service that was in use
+            // when the file was written: they are the truth about that service, and
+            // they are the profile an older file (one without profiles) has.
+            Profiles[TranslationProvider] = new TranslationProfile(
+                TranslationEndpoint,
+                TranslationModel,
+                TranslationApiKey);
 
             var language = settings.TranslationTargetLanguage?.Trim();
             if (!string.IsNullOrEmpty(language))
@@ -548,6 +652,7 @@ public static class SettingsService
                 TranslationApiKey,
                 TranslationTargetLanguage,
                 TranslationConcurrency,
+                new Dictionary<string, TranslationProfile>(Profiles, StringComparer.Ordinal),
                 TranscriptionEngine.ToString(),
                 WhisperModel,
                 AudioLanguage,
@@ -579,6 +684,7 @@ public static class SettingsService
         string? TranslationApiKey,
         string? TranslationTargetLanguage,
         int? TranslationConcurrency,
+        Dictionary<string, TranslationProfile>? TranslationProfiles,
         string? TranscriptionEngine,
         string? WhisperModel,
         string? AudioLanguage,

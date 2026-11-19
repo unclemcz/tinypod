@@ -233,6 +233,7 @@
                                           HorizontalAlignment="Left" Width="230"
                                           SelectionChanged="OnTranslationServiceChanged">
                                     <ComboBoxItem Content="{DynamicResource L.Translation.DeepSeek}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Translation.Ollama}"/>
                                     <ComboBoxItem Content="{DynamicResource L.Translation.OpenAiCompatible}"/>
                                 </ComboBox>
 
@@ -245,6 +246,7 @@
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Translation.Model}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
                                 <TextBox Name="TranslationModelBox" Grid.Row="2" Grid.Column="1"
                                          Text="{Binding TranslationModel, Mode=TwoWay}"
+                                         PlaceholderText="{Binding TranslationModelPlaceholder}"
                                          Margin="0,10,0,0"
                                          KeyDown="OnTranslationKeyDown" LostFocus="OnTranslationLostFocus"/>
 

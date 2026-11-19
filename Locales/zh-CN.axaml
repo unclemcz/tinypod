@@ -283,6 +283,8 @@
     <x:String x:Key="L.Translation.Failed">失败</x:String>
     <x:String x:Key="L.Translation.MissingConfig">请先填写接口地址、模型和 API Key。</x:String>
     <x:String x:Key="L.Translation.Model">模型</x:String>
+    <x:String x:Key="L.Translation.Ollama">Ollama</x:String>
+    <x:String x:Key="L.Translation.OllamaModelHint">例如 qwen3.5:4b</x:String>
     <x:String x:Key="L.Translation.OpenAiCompatible">自定义 OpenAI 兼容</x:String>
     <x:String x:Key="L.Translation.ResultTitle">验证结果</x:String>
     <x:String x:Key="L.Translation.Service">翻译服务</x:String>

@@ -18,6 +18,10 @@ namespace tinypod.Services;
 /// seconds. A publisher that writes "2:53" means two minutes and fifty-three
 /// seconds, and one that writes "1:03:03" means an hour — the parts are not summed
 /// up as seconds.
+///
+/// The minutes of an "MM:SS" time may run past 59: 机核兴趣频道 writes the whole
+/// length of a long episode that way ("61:28", "112:16") instead of rolling it into
+/// hours. Refusing those lines used to cut the timeline in half at the first one.
 /// </summary>
 public static class ChapterParser
 {
@@ -26,10 +30,11 @@ public static class ChapterParser
 
     /// <summary>
     /// A line that begins with a time: "00:02:14 标题" — the space between the
-    /// time and the title may be missing.
+    /// time and the title may be missing. The first part has up to three digits,
+    /// so "112:16" (minutes and seconds) is read as a time too.
     /// </summary>
     private static readonly Regex Timestamp =
-        new(@"^(\d{1,2}:\d{2}(?::\d{2})?)\s*(.*)$", RegexOptions.Compiled);
+        new(@"^(\d{1,3}:\d{2}(?::\d{2})?)\s*(.*)$", RegexOptions.Compiled);
 
     /// <summary>
     /// A line that only separates: "—————————半场分割线—————————". It does not
@@ -130,8 +135,11 @@ public static class ChapterParser
     }
 
     /// <summary>
-    /// True when the parts of the time are in range: minutes and seconds below 60.
-    /// It keeps a line like "25:61" from being taken for a time.
+    /// True when the parts of the time are in range. The seconds of a time are
+    /// always below 60, and so are the minutes of an "HH:MM:SS" time — it keeps a
+    /// line like "25:61" from being taken for a time. The minutes of an "MM:SS"
+    /// time may run past 59, because some publishers write the whole length of an
+    /// episode as minutes ("61:28" is an hour and a minute, not 61 seconds).
     /// </summary>
     private static bool IsTime(string value)
     {
@@ -140,7 +148,7 @@ public static class ChapterParser
         return parts.Length switch
         {
             3 => int.Parse(parts[1]) < 60 && int.Parse(parts[2]) < 60,
-            2 => int.Parse(parts[0]) < 60,
+            2 => int.Parse(parts[1]) < 60,
             _ => false,
         };
     }

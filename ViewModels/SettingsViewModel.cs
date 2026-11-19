@@ -73,6 +73,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _translationModel = string.Empty;
 
+    /// <summary>
+    /// The hint in the model box. Ollama names no model of its own — the one it is
+    /// asked for is a model that was pulled on the machine — so the box says what
+    /// such a name looks like.
+    /// </summary>
+    public string TranslationModelPlaceholder =>
+        TranslationPresets.IsOllama(ServiceAt(TranslationServiceIndex))
+            ? LocalizationService.Translate("L.Translation.OllamaModelHint")
+            : string.Empty;
+
     /// <summary>The key sent to the translation API.</summary>
     [ObservableProperty]
     private string _translationApiKey = string.Empty;
@@ -230,6 +240,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ValidationFailed));
     }
 
+    partial void OnTranslationServiceIndexChanged(int value) =>
+        OnPropertyChanged(nameof(TranslationModelPlaceholder));
+
     partial void OnTranscriptionEngineIndexChanged(int value) =>
         OnPropertyChanged(nameof(IsLocalEngine));
 
@@ -309,15 +322,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Fills in the endpoint and the model of the service that was picked: they are the
-    /// ones that service is known for. Both can be changed afterwards.
+    /// Puts back the configuration of the service that was picked: the endpoint,
+    /// the model and the key that were configured for it the last time, or the ones
+    /// its preset is known for when it was never configured. All of them can be
+    /// changed afterwards, and the configuration of the service that is left is
+    /// kept for the next time it is picked.
     /// </summary>
     public void ApplyServicePreset()
     {
         var preset = TranslationPresets.All[Math.Clamp(TranslationServiceIndex, 0, TranslationPresets.All.Count - 1)];
+        var saved = SettingsService.GetTranslationProfile(preset.Name);
 
-        TranslationEndpoint = preset.Endpoint;
-        TranslationModel = preset.Model;
+        TranslationEndpoint = saved?.Endpoint ?? preset.Endpoint;
+        TranslationModel = saved?.Model ?? preset.Model;
+        TranslationApiKey = saved?.ApiKey ?? preset.ApiKey;
 
         ApplyTranslationSettings();
     }
@@ -407,7 +425,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         try
         {
-            var answer = await _translation.CheckAsync(endpoint, key, model, _cancellation.Token);
+            var answer = await _translation.CheckAsync(
+                endpoint,
+                key,
+                model,
+                ServiceAt(TranslationServiceIndex),
+                _cancellation.Token);
             ShowResult(answer.Succeeded, answer.Succeeded ? answer.Text : answer.Error);
         }
         catch (OperationCanceledException) when (!_cancellation.IsCancellationRequested)
@@ -656,6 +679,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(ResultPillText));
+        OnPropertyChanged(nameof(TranslationModelPlaceholder));
         OnPropertyChanged(nameof(ModelStateText));
         OnPropertyChanged(nameof(ModelSizeText));
         OnPropertyChanged(nameof(ModelProgressText));

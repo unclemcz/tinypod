@@ -283,6 +283,8 @@
     <x:String x:Key="L.Translation.Failed">Failed</x:String>
     <x:String x:Key="L.Translation.MissingConfig">Fill in the endpoint, the model and the API key first.</x:String>
     <x:String x:Key="L.Translation.Model">Model</x:String>
+    <x:String x:Key="L.Translation.Ollama">Ollama</x:String>
+    <x:String x:Key="L.Translation.OllamaModelHint">For example qwen3.5:4b</x:String>
     <x:String x:Key="L.Translation.OpenAiCompatible">Custom OpenAI-compatible</x:String>
     <x:String x:Key="L.Translation.ResultTitle">Validation result</x:String>
     <x:String x:Key="L.Translation.Service">Service</x:String>

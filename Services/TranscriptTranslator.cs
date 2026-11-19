@@ -50,6 +50,7 @@ public sealed partial class TranscriptTranslator
             return;
         }
 
+        var provider = SettingsService.TranslationProvider;
         var endpoint = SettingsService.TranslationEndpoint;
         var key = SettingsService.TranslationApiKey;
         var model = SettingsService.TranslationModel;
@@ -130,6 +131,7 @@ public sealed partial class TranscriptTranslator
                     endpoint,
                     key,
                     model,
+                    provider,
                     ct: token);
 
                 if (!answer.Succeeded)
