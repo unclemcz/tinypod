@@ -67,7 +67,7 @@ public static class SettingsService
     public static string DictionaryEndpoint { get; private set; } = DefaultDictionaryEndpoint;
 
     /// <summary>The dictionary API when nothing else was chosen.</summary>
-    public const string DefaultDictionaryEndpoint = "https://www.gkzhenti.cn/ecdict/dict/";
+    public const string DefaultDictionaryEndpoint = "https://ecdict.gkzenti.cn/dict/";
 
     /// <summary>
     /// How many requests to the translation API may be on their way at the same time.
