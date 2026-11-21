@@ -5,13 +5,16 @@ namespace tinypod.ViewModels;
 /// <summary>One bar of the chart of the listening time.</summary>
 public sealed class HistoryBarViewModel
 {
-    public HistoryBarViewModel(DateOnly from, DateOnly to, TimeSpan value, double height, string label, string tooltip)
+    public HistoryBarViewModel(
+        DateOnly from, DateOnly to, TimeSpan value, double height,
+        string label, string axisLabel, string tooltip)
     {
         From = from;
         To = to;
         Value = value;
         Height = height;
         Label = label;
+        AxisLabel = axisLabel;
         Tooltip = tooltip;
     }
 
@@ -29,6 +32,12 @@ public sealed class HistoryBarViewModel
 
     /// <summary>The name of the time the bar covers, e.g. "11-09".</summary>
     public string Label { get; }
+
+    /// <summary>
+    /// The name of the time the bar covers, on the axis under the chart — the
+    /// empty string for the bars that stand between two labels.
+    /// </summary>
+    public string AxisLabel { get; }
 
     /// <summary>The text that is shown when the bar is pointed at.</summary>
     public string Tooltip { get; }

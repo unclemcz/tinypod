@@ -20,6 +20,17 @@ public sealed partial class HistoryViewModel : ObservableObject
     /// <summary>The height of a bar that covers a time in which nothing was heard.</summary>
     private const double MinimumBarHeight = 2;
 
+    /// <summary>
+    /// The totals the scale of the chart can be drawn on, in minutes. The
+    /// chart has four divisions, and every total is a multiple of four, so the
+    /// three labels between the top and zero are round numbers as well.
+    /// </summary>
+    private static readonly double[] AxisTotals =
+    {
+        4, 8, 12, 20, 40, 60, 120, 240, 480, 960, 1920, 2880, 5760,
+        11520, 23040, 46080, 92160, 184320, 368640, 737280,
+    };
+
     private readonly HistoryService _history;
     private readonly SubscriptionService _service;
 
@@ -71,6 +82,24 @@ public sealed partial class HistoryViewModel : ObservableObject
 
     /// <summary>The time that was heard in the time the chart covers.</summary>
     public string ChartTotalText { get; private set; } = string.Empty;
+
+    /// <summary>True when something was heard in the time the chart covers.</summary>
+    public bool HasChartData { get; private set; }
+
+    /// <summary>The label of the top of the scale of the chart.</summary>
+    public string AxisTopText { get; private set; } = string.Empty;
+
+    /// <summary>The label of the line three quarters up the scale.</summary>
+    public string AxisHighText { get; private set; } = string.Empty;
+
+    /// <summary>The label of the line halfway up the scale.</summary>
+    public string AxisMidText { get; private set; } = string.Empty;
+
+    /// <summary>The label of the line a quarter up the scale.</summary>
+    public string AxisLowText { get; private set; } = string.Empty;
+
+    /// <summary>The label of the line the bars stand on.</summary>
+    public string AxisZeroText { get; private set; } = string.Empty;
 
     // ------------------------------------------------------ the size of a bar
 
@@ -248,15 +277,30 @@ public sealed partial class HistoryViewModel : ObservableObject
         var buckets = _history.Buckets(Granularity, DateTimeOffset.Now);
         var max = buckets.Count == 0 ? 0 : buckets.Max(b => b.Value.TotalSeconds);
 
+        HasChartData = max > 0;
+
+        // The bars are measured against a round total the tallest one fits
+        // into, so the chart has headroom and the scale has labels that can be
+        // read — a bar of the tallest time reaches the top only by accident.
+        var totalMinutes = AxisTotal(max / 60.0);
+        var totalSeconds = totalMinutes * 60;
+        var labelInterval = AxisLabelInterval();
+
         Bars.Clear();
 
-        foreach (var bucket in buckets)
+        for (var i = 0; i < buckets.Count; i++)
         {
-            var height = max > 0
-                ? Math.Max(MinimumBarHeight, bucket.Value.TotalSeconds / max * ChartHeight)
+            var bucket = buckets[i];
+            var height = bucket.Value > TimeSpan.Zero
+                ? Math.Max(MinimumBarHeight, bucket.Value.TotalSeconds / totalSeconds * ChartHeight)
                 : 0;
 
             var label = Label(bucket);
+
+            // Only every few bars carry a label under the chart, and the last
+            // one always does: thirty dates side by side would run into each
+            // other, and the newest day is the one that is looked for.
+            var axisLabel = i % labelInterval == 0 || i == buckets.Count - 1 ? label : string.Empty;
 
             Bars.Add(new HistoryBarViewModel(
                 bucket.From,
@@ -264,8 +308,11 @@ public sealed partial class HistoryViewModel : ObservableObject
                 bucket.Value,
                 height,
                 label,
+                axisLabel,
                 $"{label} · {FormatDuration(bucket.Value).Value} {FormatDuration(bucket.Value).Unit}"));
         }
+
+        NotifyAxis(totalMinutes);
 
         if (buckets.Count > 0)
         {
@@ -291,6 +338,79 @@ public sealed partial class HistoryViewModel : ObservableObject
         OnPropertyChanged(nameof(BarCount));
         OnPropertyChanged(nameof(RangeText));
         OnPropertyChanged(nameof(ChartTotalText));
+    }
+
+    /// <summary>Tells the view that the scale of the chart has changed.</summary>
+    private void NotifyAxis(double totalMinutes)
+    {
+        AxisTopText = HasChartData ? AxisText(totalMinutes) : string.Empty;
+        AxisHighText = HasChartData ? AxisText(totalMinutes * 0.75) : string.Empty;
+        AxisMidText = HasChartData ? AxisText(totalMinutes * 0.5) : string.Empty;
+        AxisLowText = HasChartData ? AxisText(totalMinutes * 0.25) : string.Empty;
+        AxisZeroText = HasChartData ? "0" : string.Empty;
+
+        OnPropertyChanged(nameof(HasChartData));
+        OnPropertyChanged(nameof(AxisTopText));
+        OnPropertyChanged(nameof(AxisHighText));
+        OnPropertyChanged(nameof(AxisMidText));
+        OnPropertyChanged(nameof(AxisLowText));
+        OnPropertyChanged(nameof(AxisZeroText));
+    }
+
+    /// <summary>
+    /// The total the scale of the chart is drawn on: the smallest round total
+    /// that the tallest bar fits into. It is a multiple of four, because the
+    /// chart divides it in four.
+    /// </summary>
+    private static double AxisTotal(double minutes)
+    {
+        if (minutes <= 0)
+        {
+            return AxisTotals[0];
+        }
+
+        foreach (var total in AxisTotals)
+        {
+            if (total >= minutes)
+            {
+                return total;
+            }
+        }
+
+        // More than the list reaches: the chart goes by whole days from there.
+        return Math.Ceiling(minutes / 1440) * 1440;
+    }
+
+    /// <summary>
+    /// How many bars stand between two labels of the axis under the chart.
+    /// Thirty dates side by side do not fit — the year view has room for all
+    /// twelve, the day view for one in five.
+    /// </summary>
+    private int AxisLabelInterval() => Granularity switch
+    {
+        HistoryGranularity.Day => 5,
+        HistoryGranularity.Week => 4,
+        HistoryGranularity.Month => 6,
+        HistoryGranularity.Year => 1,
+        _ => 5,
+    };
+
+    /// <summary>A time of the scale as the chart shows it.</summary>
+    private static string AxisText(double minutes)
+    {
+        var culture = CultureInfo.CurrentCulture;
+
+        if (minutes >= 2880)
+        {
+            return $"{(minutes / 1440).ToString("0.#", culture)} {LocalizationService.Translate("L.Common.Days")}";
+        }
+
+        if (minutes >= 60)
+        {
+            return $"{(minutes / 60).ToString("0.#", culture)} {LocalizationService.Translate("L.Common.Hours")}";
+        }
+
+        return $"{minutes.ToString("0.#", culture)} {LocalizationService.Translate("L.Common.Minutes")}";
     }
 
     /// <summary>The name of the time a bar covers.</summary>

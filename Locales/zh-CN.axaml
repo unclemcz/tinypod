@@ -31,6 +31,7 @@
     <x:String x:Key="L.Common.Export">导出</x:String>
     <x:String x:Key="L.Common.Failed">失败</x:String>
     <x:String x:Key="L.Common.Hours">小时</x:String>
+    <x:String x:Key="L.Common.Days">天</x:String>
     <x:String x:Key="L.Common.Last30Days">最近 30 天</x:String>
     <x:String x:Key="L.Common.More">更多</x:String>
     <x:String x:Key="L.Common.Open">打开</x:String>

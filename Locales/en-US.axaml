@@ -31,6 +31,7 @@
     <x:String x:Key="L.Common.Export">Export</x:String>
     <x:String x:Key="L.Common.Failed">Failed</x:String>
     <x:String x:Key="L.Common.Hours">h</x:String>
+    <x:String x:Key="L.Common.Days">d</x:String>
     <x:String x:Key="L.Common.Last30Days">Last 30 days</x:String>
     <x:String x:Key="L.Common.More">More</x:String>
     <x:String x:Key="L.Common.Open">Open</x:String>
