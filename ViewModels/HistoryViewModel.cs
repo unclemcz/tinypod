@@ -33,11 +33,14 @@ public sealed partial class HistoryViewModel : ObservableObject
 
     private readonly HistoryService _history;
     private readonly SubscriptionService _service;
+    private readonly TranscriptService _transcripts;
 
-    public HistoryViewModel(HistoryService history, SubscriptionService service)
+    public HistoryViewModel(
+        HistoryService history, SubscriptionService service, TranscriptService transcripts)
     {
         _history = history;
         _service = service;
+        _transcripts = transcripts;
     }
 
     /// <summary>The bars of the chart.</summary>
@@ -203,10 +206,21 @@ public sealed partial class HistoryViewModel : ObservableObject
             episodes.AddRange(subscription.Episodes);
         }
 
-        var downloaded = episodes.Where(e => e.IsDownloaded).ToList();
+        // The audio that is not on the disk any more is not downloaded, whatever
+        // the flag in the subscriptions says: the three numbers of the downloads
+        // are the files that are there, and the room they take.
+        var downloaded = episodes
+            .Where(e => e.IsDownloaded && EpisodeDownloadService.IsOnDisk(e))
+            .ToList();
 
-        Transcribed = FormatCount(episodes.Count(e => e.IsTranscribed));
-        Translated = FormatCount(episodes.Count(e => e.IsTranslated));
+        // The transcripts are read from the disk, not from the flags of the
+        // subscriptions: the file is the truth, and a flag can be out of step
+        // with it — an older version did not store the flags, and a transcript
+        // that was written again carries no translation.
+        var (transcribed, translated) = await Task.Run(() => CountTranscripts(episodes), ct);
+
+        Transcribed = FormatCount(transcribed);
+        Translated = FormatCount(translated);
         DownloadedCount = FormatCount(downloaded.Count);
 
         var length = TimeSpan.Zero;
@@ -223,6 +237,37 @@ public sealed partial class HistoryViewModel : ObservableObject
         NotifyNumbers();
 
         Rebuild();
+    }
+
+    /// <summary>
+    /// How many episodes have a transcript, and how many of those are translated
+    /// whole. The file next to the audio is the truth here — it is read, not the
+    /// flag in the subscriptions, which can be out of step with it — and a
+    /// transcript is still there after its audio was cleaned away.
+    /// </summary>
+    private (int Transcribed, int Translated) CountTranscripts(IEnumerable<PodcastEpisode> episodes)
+    {
+        var transcribed = 0;
+        var translated = 0;
+
+        foreach (var episode in episodes)
+        {
+            var state = _transcripts.Read(episode);
+
+            if (!state.HasTranscript)
+            {
+                continue;
+            }
+
+            transcribed++;
+
+            if (state.IsTranslated)
+            {
+                translated++;
+            }
+        }
+
+        return (transcribed, translated);
     }
 
     /// <summary>How much room the downloaded episodes take on the disk.</summary>

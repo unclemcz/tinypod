@@ -27,6 +27,9 @@ public sealed partial class PodcastSearchResultViewModel : ObservableObject
 
     public string Title => Model.Title;
 
+    /// <summary>The RSS address the podcast is subscribed to.</summary>
+    public string FeedUrl => Model.FeedUrl;
+
     /// <summary>Author, genre and episode count on one line.</summary>
     public string MetaLine
     {

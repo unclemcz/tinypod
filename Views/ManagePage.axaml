@@ -95,6 +95,8 @@
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                                     <TextBlock Text="{Binding Title}" Classes="itemTitle" TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Text="{Binding MetaLine}" Classes="meta" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding FeedUrl}" Classes="faint" TextTrimming="CharacterEllipsis"
+                                                               ToolTip.Tip="{Binding FeedUrl}"/>
                                                 </StackPanel>
 
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

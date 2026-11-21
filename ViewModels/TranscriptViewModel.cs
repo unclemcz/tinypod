@@ -1041,6 +1041,13 @@ public sealed partial class TranscriptViewModel : ObservableObject
             row.Model.IsTranscribed = true;
             row.HasTranscript = true;
 
+            // A new transcript carries no translation: the flag of the old one
+            // would say that it was translated.
+            row.Model.IsTranslated = false;
+            row.IsTranslated = false;
+
+            await SaveStateAsync();
+
             LoadSegments(row);
 
             // The runtime is only known once a model has been loaded.
@@ -1118,6 +1125,8 @@ public sealed partial class TranscriptViewModel : ObservableObject
             row.Model.IsTranslated = true;
             row.IsTranslated = true;
 
+            await SaveStateAsync();
+
             OnPropertyChanged(nameof(TranslationStateText));
 
             StatusMessage = LocalizationService.Translate("L.Transcript.Translated");
@@ -1138,6 +1147,26 @@ public sealed partial class TranscriptViewModel : ObservableObject
     }
 
     // -------------------------------------------------------------- helpers
+
+    /// <summary>
+    /// Stores the subscriptions, so the flags of what was transcribed and
+    /// translated are still there after a restart: they are the state of the
+    /// episodes, like the flags of the downloads.
+    ///
+    /// A store that cannot be written is not a failed transcription: the
+    /// transcript itself is on the disk, and that is the file that matters.
+    /// </summary>
+    private async Task SaveStateAsync()
+    {
+        try
+        {
+            await _service.SaveAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The flag is only a shortcut of the file, and the file is saved.
+        }
+    }
 
     /// <summary>Tells the view that the runtime of the transcription is known.</summary>
     private void NotifyRuntime()

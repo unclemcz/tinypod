@@ -104,7 +104,7 @@ public partial class App : Application
         SettingsViewModel = new SettingsViewModel(Translation, Dictionary, Models, Subscriptions, Storage);
         TranscriptViewModel = new TranscriptViewModel(
             Subscriptions, Transcripts, Models, Transcriber, Translator, Converter, PlayerViewModel, Dictionary);
-        HistoryViewModel = new HistoryViewModel(History, Subscriptions);
+        HistoryViewModel = new HistoryViewModel(History, Subscriptions, Transcripts);
         BatchViewModel = new BatchViewModel(Subscriptions, Batch, Transcripts);
 
         // The folders and the proxy are settings, so they follow them when they change.
@@ -156,8 +156,13 @@ public partial class App : Application
 
             // The player is a program of its own: it does not stop when the app
             // goes, so the episode would keep playing in the background. It is
-            // stopped here, when the app is on its way out.
-            desktop.Exit += (_, _) => Player.Dispose();
+            // stopped here, when the app is on its way out — and the time that
+            // was heard up to that moment is written first.
+            desktop.Exit += (_, _) =>
+            {
+                PlayerViewModel.CommitListening();
+                Player.Dispose();
+            };
 
             // The model of the transcription stays in memory while the app runs,
             // so that a batch of episodes does not read it from the disk again
@@ -166,8 +171,13 @@ public partial class App : Application
         }
 
         // The runtime stops the app when it is told to (a signal, the end of
-        // the session): the player has to go with it there as well.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Player.Dispose();
+        // the session): the player has to go with it there as well, and the time
+        // that was heard up to then is written first.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            PlayerViewModel.CommitListening();
+            Player.Dispose();
+        };
 
         base.OnFrameworkInitializationCompleted();
     }

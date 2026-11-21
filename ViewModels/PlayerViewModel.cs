@@ -41,6 +41,12 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>When the playback started, for the time that is heard now.</summary>
     private DateTimeOffset? _playingSince;
 
+    /// <summary>
+    /// Guards the time that was heard: the player reports from its own thread,
+    /// while the timer and the exit of the app commit from the UI thread.
+    /// </summary>
+    private readonly object _heardGate = new();
+
     /// <summary>Writes the time that was heard into the history from time to time.</summary>
     private readonly DispatcherTimer _timer;
 
@@ -358,14 +364,17 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// </summary>
     private void CountListening()
     {
-        if (_player.State == PlaybackState.Playing)
+        lock (_heardGate)
         {
-            _playingSince ??= DateTimeOffset.Now;
-        }
-        else if (_playingSince is { } since)
-        {
-            _heard += DateTimeOffset.Now - since;
-            _playingSince = null;
+            if (_player.State == PlaybackState.Playing)
+            {
+                _playingSince ??= DateTimeOffset.Now;
+            }
+            else if (_playingSince is { } since)
+            {
+                _heard += DateTimeOffset.Now - since;
+                _playingSince = null;
+            }
         }
     }
 
@@ -381,14 +390,39 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Writes the time that was heard into the history.</summary>
     public void CommitListening()
     {
-        if (_heard <= TimeSpan.Zero || _heardEpisode is null)
+        PodcastEpisode episode;
+        string podcastTitle;
+        string podcastId;
+        TimeSpan heard;
+
+        lock (_heardGate)
         {
-            return;
+            // The playback that is running is part of the time that was heard.
+            // The player is only stopped when it is paused, so without this a
+            // session that is listened to in one go would be written only when
+            // it ends — and the minute the timer runs would write nothing.
+            if (_playingSince is { } since && _player.State == PlaybackState.Playing)
+            {
+                var now = DateTimeOffset.Now;
+                _heard += now - since;
+                _playingSince = now;
+            }
+
+            if (_heard <= TimeSpan.Zero || _heardEpisode is null)
+            {
+                return;
+            }
+
+            episode = _heardEpisode;
+            podcastTitle = _heardPodcastTitle;
+            podcastId = _heardPodcastId;
+            heard = _heard;
+            _heard = TimeSpan.Zero;
         }
 
-        _history.Record(_heardEpisode, _heardPodcastTitle, _heardPodcastId, _heard);
-
-        _heard = TimeSpan.Zero;
+        // The file is written outside the gate: a slow disk must not hold up the
+        // thread of the player.
+        _history.Record(episode, podcastTitle, podcastId, heard);
     }
 
     /// <summary>Starts, pauses or continues the playback.</summary>
