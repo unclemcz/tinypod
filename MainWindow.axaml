@@ -74,9 +74,6 @@
                             <Grid ColumnDefinitions="Auto,*,Auto">
                                 <TextBlock Grid.Column="0" Text="Aa" Classes="navIcon"/>
                                 <TextBlock Grid.Column="1" Text="{DynamicResource L.Nav.Transcript}" Classes="navLabel"/>
-                                <Border Grid.Column="2" Classes="pill accent" Margin="6,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="3" Classes="pill"/>
-                                </Border>
                             </Grid>
                         </ToggleButton>
 

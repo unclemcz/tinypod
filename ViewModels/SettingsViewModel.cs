@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using tinypod.Models;
 using tinypod.Services;
@@ -39,6 +41,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly WhisperModelService _models;
     private readonly SubscriptionService _subscriptions;
     private readonly StorageService _storage;
+    private readonly DownloadedLibrary _library;
     private CancellationTokenSource _cancellation = new();
     private CancellationTokenSource _modelCancellation = new();
 
@@ -60,21 +63,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The model the download is about, or was asked about.</summary>
     private WhisperModelInfo? _pendingModel;
 
-    /// <summary>What the app has on the disk.</summary>
-    private StorageUsage _usage = new(0, 0, 0, 0);
+    /// <summary>What the app has on the disk, grouped by podcast.</summary>
+    private StorageSnapshot _snapshot = new(
+        Array.Empty<StoragePodcast>(), new StorageUsage(0, 0, 0, 0));
 
     public SettingsViewModel(
         TranslationClient translation,
         DictionaryClient dictionary,
         WhisperModelService models,
         SubscriptionService subscriptions,
-        StorageService storage)
+        StorageService storage,
+        DownloadedLibrary library)
     {
         _translation = translation;
         _dictionary = dictionary;
         _models = models;
         _subscriptions = subscriptions;
         _storage = storage;
+        _library = library;
 
         LocalizationService.LanguageChanged += OnLanguageChanged;
     }
@@ -214,19 +220,50 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _isCleaning;
 
+    /// <summary>
+    /// The podcasts that have audio on the disk, one row each. They include the
+    /// podcasts that were unsubscribed: their files are in the download folder too.
+    /// </summary>
+    public ObservableCollection<StoragePodcastViewModel> CleanUpPodcasts { get; } = new();
+
     /// <summary>The audio on the disk: "2.4 GB · 86 个文件".</summary>
     public string AudioUsageText => LocalizationService.Format(
-        "L.Storage.AudioDetail", FormatSize(_usage.AudioBytes), _usage.AudioFiles);
+        "L.Storage.AudioDetail", FormatSize(_snapshot.Usage.AudioBytes), _snapshot.Usage.AudioFiles);
 
     /// <summary>The transcripts on the disk: "48 MB · 12 集".</summary>
     public string TranscriptUsageText => LocalizationService.Format(
-        "L.Storage.TranscriptsDetail", FormatSize(_usage.TranscriptBytes), _usage.TranscriptFiles);
+        "L.Storage.TranscriptsDetail", FormatSize(_snapshot.Usage.TranscriptBytes), _snapshot.Usage.TranscriptFiles);
 
     /// <summary>The audio and the transcripts together: "2.4 GB".</summary>
-    public string TotalUsageText => FormatSize(_usage.TotalBytes);
+    public string TotalUsageText => FormatSize(_snapshot.Usage.TotalBytes);
 
     /// <summary>True when there is audio that can be cleaned away.</summary>
-    public bool HasAudioToClean => _usage.AudioFiles > 0 && !IsCleaning;
+    public bool HasAudioToClean => _snapshot.Usage.AudioFiles > 0 && !IsCleaning;
+
+    /// <summary>True when at least one podcast is ticked in the clean-up dialog.</summary>
+    public bool CanCleanUpSelected => CleanUpPodcasts.Any(podcast => podcast.IsSelected);
+
+    /// <summary>
+    /// "已选 2 个播客 · 12 个文件 · 1.2 GB" — what the clean-up dialog would delete.
+    /// </summary>
+    public string SelectedCleanUpText
+    {
+        get
+        {
+            var selected = CleanUpPodcasts.Where(podcast => podcast.IsSelected).ToList();
+
+            if (selected.Count == 0)
+            {
+                return LocalizationService.Translate("L.Storage.CleanUpNoneSelected");
+            }
+
+            return LocalizationService.Format(
+                "L.Storage.CleanUpSelected",
+                selected.Count,
+                selected.Sum(podcast => podcast.AudioFiles),
+                FormatSize(selected.Sum(podcast => podcast.AudioBytes)));
+        }
+    }
 
     /// <summary>True when a dialog is open.</summary>
     public bool IsDialogOpen => Dialog != SettingsDialog.None;
@@ -618,7 +655,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         // before anything can be measured.
         await _subscriptions.EnsureLoadedAsync();
 
-        _usage = _storage.Measure(_subscriptions.Subscriptions);
+        // The library walks the download folder as well as the subscriptions, so the
+        // audio of a podcast that was unsubscribed is measured too.
+        _snapshot = _storage.Measure(_library.Discover());
 
         OnPropertyChanged(nameof(AudioUsageText));
         OnPropertyChanged(nameof(TranscriptUsageText));
@@ -626,7 +665,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAudioToClean));
     }
 
-    /// <summary>Asks whether the downloaded audio should be deleted.</summary>
+    /// <summary>
+    /// Lists the podcasts whose audio is on the disk and asks which of them to clean:
+    /// the ones that are dropped from the store as well as the ones still subscribed.
+    /// </summary>
     [RelayCommand]
     private async Task CleanUpAsync()
     {
@@ -634,7 +676,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         // while the page was open.
         await RefreshStorageAsync();
 
-        if (_usage.AudioFiles == 0)
+        BuildCleanUpPodcasts();
+
+        if (CleanUpPodcasts.Count == 0)
         {
             DialogTitle = LocalizationService.Translate("L.Storage.CleanUpTitle");
             DialogMessage = LocalizationService.Translate("L.Storage.NothingToClean");
@@ -642,19 +686,32 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
+        var files = CleanUpPodcasts.Sum(podcast => podcast.AudioFiles);
+        var bytes = CleanUpPodcasts.Sum(podcast => podcast.AudioBytes);
+
         // The audio is deleted, the text is kept: the dialog says so before it
         // happens, not afterwards.
         DialogTitle = LocalizationService.Translate("L.Storage.CleanUpTitle");
         DialogMessage = LocalizationService.Format(
-            "L.Storage.CleanUpConfirm", _usage.AudioFiles, FormatSize(_usage.AudioBytes));
+            "L.Storage.CleanUpConfirm",
+            CleanUpPodcasts.Count,
+            files,
+            FormatSize(bytes));
         Dialog = SettingsDialog.CleanUpConfirm;
     }
 
-    /// <summary>Deletes the downloaded audio and keeps the transcripts.</summary>
+    /// <summary>Deletes the downloaded audio of the ticked podcasts, keeping the transcripts.</summary>
     [RelayCommand]
     private async Task ConfirmCleanUpAsync()
     {
         if (IsCleaning)
+        {
+            return;
+        }
+
+        var selected = CleanUpPodcasts.Where(podcast => podcast.IsSelected).ToList();
+
+        if (selected.Count == 0)
         {
             return;
         }
@@ -664,7 +721,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         try
         {
-            var result = _storage.CleanAudio(_subscriptions.Subscriptions);
+            var result = _storage.CleanAudio(selected.Select(podcast => podcast.Source));
 
             // The flags of the episodes changed, so the counters of the podcasts —
             // which the management page shows — follow them.
@@ -694,6 +751,51 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             IsCleaning = false;
         }
+    }
+
+    /// <summary>Fills the list of the clean-up dialog from what was measured.</summary>
+    private void BuildCleanUpPodcasts()
+    {
+        foreach (var row in CleanUpPodcasts)
+        {
+            row.PropertyChanged -= OnCleanUpPodcastChanged;
+        }
+
+        CleanUpPodcasts.Clear();
+
+        foreach (var podcast in _snapshot.Podcasts)
+        {
+            var row = new StoragePodcastViewModel(podcast);
+
+            UpdateCleanUpPodcast(row);
+
+            row.PropertyChanged += OnCleanUpPodcastChanged;
+            CleanUpPodcasts.Add(row);
+        }
+
+        NotifyCleanUpSelection();
+    }
+
+    /// <summary>Puts the size of a podcast into the row, in the language that is on.</summary>
+    private static void UpdateCleanUpPodcast(StoragePodcastViewModel row)
+    {
+        row.Detail = LocalizationService.Format(
+            "L.Storage.CleanUpPodcastDetail", row.AudioFiles, FormatSize(row.AudioBytes));
+    }
+
+    /// <summary>A tick in the list changes what the dialog would delete.</summary>
+    private void OnCleanUpPodcastChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(StoragePodcastViewModel.IsSelected))
+        {
+            NotifyCleanUpSelection();
+        }
+    }
+
+    private void NotifyCleanUpSelection()
+    {
+        OnPropertyChanged(nameof(CanCleanUpSelected));
+        OnPropertyChanged(nameof(SelectedCleanUpText));
     }
 
     /// <summary>Leaves the audio alone.</summary>
@@ -846,6 +948,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(AudioUsageText));
         OnPropertyChanged(nameof(TranscriptUsageText));
         OnPropertyChanged(nameof(TotalUsageText));
+
+        foreach (var row in CleanUpPodcasts)
+        {
+            UpdateCleanUpPodcast(row);
+        }
+
+        NotifyCleanUpSelection();
         UpdateResultText();
     }
 

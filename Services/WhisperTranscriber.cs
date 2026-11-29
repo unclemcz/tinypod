@@ -148,10 +148,6 @@ public sealed class WhisperTranscriber : IDisposable
             throw new ModelException($"The model {model.Name} is not on disk.");
         }
 
-        // The runtime is picked when the first model is loaded, so the CUDA
-        // runtime of the machine has to be findable before that.
-        WhisperRuntime.Prepare();
-
         await _gate.WaitAsync(ct);
         try
         {
@@ -170,7 +166,18 @@ public sealed class WhisperTranscriber : IDisposable
                 _factories.Remove(modelPath);
             }
 
-            var factory = WhisperFactory.FromPath(modelPath);
+            // Loading the model reads the whole file from the disk — 1.6 GB for
+            // the turbo one — and takes seconds. It runs on the pool, so a caller
+            // on the thread of the interface — the batch page — does not freeze
+            // while it waits: the window stays alive and the work shows as running.
+            var factory = await Task.Run(() =>
+            {
+                // The runtime is picked when the first model is loaded, so the
+                // CUDA runtime of the machine has to be findable before that.
+                WhisperRuntime.Prepare();
+
+                return WhisperFactory.FromPath(modelPath);
+            }, ct);
 
             _factories[modelPath] = new Cached(factory, info.LastWriteTimeUtc, info.Length);
 

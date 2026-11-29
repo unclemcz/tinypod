@@ -5,10 +5,16 @@ namespace tinypod.Services;
 /// <summary>One podcast and the episodes of it that are on the disk.</summary>
 public sealed class DownloadedPodcast
 {
-    public DownloadedPodcast(PodcastSubscription podcast, IReadOnlyList<PodcastEpisode> episodes)
+    public DownloadedPodcast(
+        PodcastSubscription podcast,
+        IReadOnlyList<PodcastEpisode> episodes,
+        bool isSubscribed = true,
+        bool hasAudio = false)
     {
         Podcast = podcast;
         Episodes = episodes;
+        IsSubscribed = isSubscribed;
+        HasAudio = hasAudio;
     }
 
     /// <summary>
@@ -19,6 +25,18 @@ public sealed class DownloadedPodcast
 
     /// <summary>The episodes of it whose audio — or transcript — is on the disk.</summary>
     public IReadOnlyList<PodcastEpisode> Episodes { get; }
+
+    /// <summary>
+    /// False when the podcast is no longer subscribed and the folder of its files
+    /// stands for it.
+    /// </summary>
+    public bool IsSubscribed { get; }
+
+    /// <summary>
+    /// True when at least one audio file of the podcast is on the disk. A podcast
+    /// whose audio was cleaned away has only its transcripts left.
+    /// </summary>
+    public bool HasAudio { get; }
 }
 
 /// <summary>
@@ -123,6 +141,7 @@ public sealed class DownloadedLibrary
                     // The file is there, so the episode is downloaded, whatever the
                     // stored flag says.
                     episode.IsDownloaded = true;
+                    group.HasAudio = true;
                 }
 
                 group.Episodes.Add(episode);
@@ -166,7 +185,10 @@ public sealed class DownloadedLibrary
                     {
                         Id = "file:" + folder,
                         Title = folderName,
-                    });
+                    })
+                    {
+                        IsSubscribed = false,
+                    };
 
                     extra.Add(group);
                 }
@@ -174,18 +196,22 @@ public sealed class DownloadedLibrary
                 byFolder[folder] = group;
             }
 
+            // Every file EnumerateAudioFiles hands out is on the disk.
+            group.HasAudio = true;
             group.Episodes.Add(EpisodeOf(path));
         }
 
         var result = groups
             .Where(group => group.Episodes.Count > 0)
-            .Select(group => new DownloadedPodcast(group.Podcast, group.Episodes))
+            .Select(group => new DownloadedPodcast(
+                group.Podcast, group.Episodes, group.IsSubscribed, group.HasAudio))
             .ToList();
 
         result.AddRange(extra
             .Where(group => group.Episodes.Count > 0)
             .OrderBy(group => group.Podcast.Title, StringComparer.CurrentCultureIgnoreCase)
-            .Select(group => new DownloadedPodcast(group.Podcast, group.Episodes)));
+            .Select(group => new DownloadedPodcast(
+                group.Podcast, group.Episodes, group.IsSubscribed, group.HasAudio)));
 
         return result;
     }
@@ -243,5 +269,11 @@ public sealed class DownloadedLibrary
         public PodcastSubscription Podcast { get; }
 
         public List<PodcastEpisode> Episodes { get; } = new();
+
+        /// <summary>False when the group is a folder of a podcast that is gone.</summary>
+        public bool IsSubscribed { get; init; } = true;
+
+        /// <summary>True once an episode with its audio on the disk was put in.</summary>
+        public bool HasAudio { get; set; }
     }
 }

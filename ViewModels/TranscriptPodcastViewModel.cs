@@ -6,7 +6,8 @@ namespace tinypod.ViewModels;
 
 /// <summary>
 /// One podcast in the picker of the transcript page. Only the podcasts that own at
-/// least one episode on disk are listed — the other ones have nothing to transcribe.
+/// least one audio file on the disk are listed — a podcast whose audio was cleaned
+/// away has nothing to transcribe or play, even when its transcripts are kept.
 /// </summary>
 public sealed partial class TranscriptPodcastViewModel : ObservableObject
 {

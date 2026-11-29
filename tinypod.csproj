@@ -20,7 +20,7 @@
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
 
     <!-- What is written into the control file of the deb. -->
-    <Version>0.4.5</Version>
+    <Version>0.4.6</Version>
 
     <!-- The version as the About section of the settings page shows it: the
          Version above, or the date of the build when the project sets none.

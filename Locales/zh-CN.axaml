@@ -221,7 +221,11 @@
     <x:String x:Key="L.Storage.TranslationsDetail">12 MB · 248 份</x:String>
     <x:String x:Key="L.Storage.Kept">清理音频时保留</x:String>
     <x:String x:Key="L.Storage.CleanUpTitle">清理已下载的音频</x:String>
-    <x:String x:Key="L.Storage.CleanUpConfirm">将删除 {0} 个已下载的音频文件，释放 {1}。转写和翻译的文本会保留。</x:String>
+    <x:String x:Key="L.Storage.CleanUpConfirm">本地文件夹中共有 {0} 个播客的 {1} 个音频文件（{2}）。勾选要清理的播客，确认后删除它们的音频；转写和翻译的文本会保留。</x:String>
+    <x:String x:Key="L.Storage.CleanUpSelected">已选 {0} 个播客 · {1} 个文件 · {2}</x:String>
+    <x:String x:Key="L.Storage.CleanUpNoneSelected">请勾选要清理的播客</x:String>
+    <x:String x:Key="L.Storage.CleanUpPodcastDetail">{0} 个文件 · {1}</x:String>
+    <x:String x:Key="L.Storage.Unsubscribed">已取消订阅</x:String>
     <x:String x:Key="L.Storage.CleanUpDone">已删除 {0} 个音频文件，释放 {1}。转写和翻译的文本已保留。</x:String>
     <x:String x:Key="L.Storage.NothingToClean">没有可清理的音频。</x:String>
     <x:String x:Key="L.Subs.AddPodcast">添加新的播客订阅</x:String>

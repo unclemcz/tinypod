@@ -110,11 +110,12 @@ public partial class App : Application
         ManageViewModel = new ManageViewModel(Subscriptions, Covers, PodcastSearch);
         PlayerViewModel = new PlayerViewModel(Player, History);
         SubscriptionsViewModel = new SubscriptionsViewModel(Subscriptions, Covers, Downloads, PlayerViewModel);
-        SettingsViewModel = new SettingsViewModel(Translation, Dictionary, Models, Subscriptions, Storage);
+        SettingsViewModel = new SettingsViewModel(
+            Translation, Dictionary, Models, Subscriptions, Storage, library);
         TranscriptViewModel = new TranscriptViewModel(
             Subscriptions, library, Transcripts, Models, Transcriber, Translator, Summarizer,
             Converter, PlayerViewModel, Dictionary);
-        HistoryViewModel = new HistoryViewModel(History, Subscriptions, Transcripts);
+        HistoryViewModel = new HistoryViewModel(History, Subscriptions, Transcripts, library);
         BatchViewModel = new BatchViewModel(Subscriptions, Batch, Transcripts);
 
         // The folders and the proxy are settings, so they follow them when they change.

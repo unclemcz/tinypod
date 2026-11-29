@@ -221,7 +221,11 @@
     <x:String x:Key="L.Storage.TranslationsDetail">12 MB · 248 copies</x:String>
     <x:String x:Key="L.Storage.Kept">Kept when the audio is cleaned up</x:String>
     <x:String x:Key="L.Storage.CleanUpTitle">Clean up the downloaded audio</x:String>
-    <x:String x:Key="L.Storage.CleanUpConfirm">{0} downloaded audio files will be deleted, freeing {1}. The transcripts and their translations are kept.</x:String>
+    <x:String x:Key="L.Storage.CleanUpConfirm">{1} audio files ({2}) from {0} podcasts are on the disk. Tick the podcasts to clean up: their audio is deleted, the transcripts and the translations are kept.</x:String>
+    <x:String x:Key="L.Storage.CleanUpSelected">{0} podcasts · {1} files · {2} selected</x:String>
+    <x:String x:Key="L.Storage.CleanUpNoneSelected">Tick the podcasts to clean up</x:String>
+    <x:String x:Key="L.Storage.CleanUpPodcastDetail">{0} files · {1}</x:String>
+    <x:String x:Key="L.Storage.Unsubscribed">Unsubscribed</x:String>
     <x:String x:Key="L.Storage.CleanUpDone">{0} audio files were deleted, freeing {1}. The transcripts and their translations were kept.</x:String>
     <x:String x:Key="L.Storage.NothingToClean">There is no audio to clean up.</x:String>
     <x:String x:Key="L.Subs.AddPodcast">Add a new podcast</x:String>

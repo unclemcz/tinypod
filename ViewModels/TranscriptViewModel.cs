@@ -892,6 +892,15 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
         foreach (var podcast in _library.Discover())
         {
+            // A podcast whose audio has all been cleaned away has nothing left to
+            // transcribe or play. Its transcripts are kept on the disk — an episode
+            // that was cleaned while its podcast still has other audio stays listed —
+            // but the podcast itself does not belong in the picker any more.
+            if (!podcast.HasAudio)
+            {
+                continue;
+            }
+
             Podcasts.Add(new TranscriptPodcastViewModel(podcast.Podcast, podcast.Episodes));
         }
 

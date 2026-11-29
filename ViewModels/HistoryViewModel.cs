@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -34,13 +35,27 @@ public sealed partial class HistoryViewModel : ObservableObject
     private readonly HistoryService _history;
     private readonly SubscriptionService _service;
     private readonly TranscriptService _transcripts;
+    private readonly DownloadedLibrary _library;
+
+    /// <summary>
+    /// The lengths of the files that carry no stored measurement — the files whose
+    /// episode the app has forgotten, and the ones that were downloaded before the
+    /// length was read. They are read from the file once and kept for the next
+    /// refresh; the paths are the keys.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, TimeSpan> _fileDurations = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     public HistoryViewModel(
-        HistoryService history, SubscriptionService service, TranscriptService transcripts)
+        HistoryService history,
+        SubscriptionService service,
+        TranscriptService transcripts,
+        DownloadedLibrary library)
     {
         _history = history;
         _service = service;
         _transcripts = transcripts;
+        _library = library;
     }
 
     /// <summary>The bars of the chart.</summary>
@@ -206,11 +221,14 @@ public sealed partial class HistoryViewModel : ObservableObject
             episodes.AddRange(subscription.Episodes);
         }
 
-        // The audio that is not on the disk any more is not downloaded, whatever
-        // the flag in the subscriptions says: the three numbers of the downloads
-        // are the files that are there, and the room they take.
-        var downloaded = episodes
-            .Where(e => e.IsDownloaded && EpisodeDownloadService.IsOnDisk(e))
+        // The three numbers of the downloads are the audio files that are on the
+        // disk, grouped by `DownloadedLibrary`: a podcast that was unsubscribed
+        // keeps its audio in the download folder, and those files are downloaded
+        // episodes just like the ones of a subscription. The flags in the store
+        // are not the truth here — the files are.
+        var downloaded = _library.Discover()
+            .SelectMany(podcast => podcast.Episodes)
+            .Where(EpisodeDownloadService.IsOnDisk)
             .ToList();
 
         // The transcripts are read from the disk, not from the flags of the
@@ -223,12 +241,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         Translated = FormatCount(translated);
         DownloadedCount = FormatCount(downloaded.Count);
 
-        var length = TimeSpan.Zero;
-
-        foreach (var episode in downloaded)
-        {
-            length += episode.MeasuredDuration ?? episode.LocalDuration ?? episode.Duration ?? TimeSpan.Zero;
-        }
+        var length = await Task.Run(() => TotalDuration(downloaded), ct);
 
         DownloadedDuration = FormatDuration(length);
 
@@ -268,6 +281,48 @@ public sealed partial class HistoryViewModel : ObservableObject
         }
 
         return (transcribed, translated);
+    }
+
+    /// <summary>
+    /// How long the downloaded files play. The length that was measured when the
+    /// file was downloaded is used first; a file that carries none — one whose
+    /// episode the app has forgotten, or one downloaded before the length was
+    /// read — is measured now, and the measurement is kept for the next refresh.
+    /// The estimate of the feed is the last resort, for a file of a format the
+    /// reader does not know.
+    /// </summary>
+    private TimeSpan TotalDuration(IEnumerable<PodcastEpisode> episodes)
+    {
+        var total = TimeSpan.Zero;
+
+        foreach (var episode in episodes)
+        {
+            var stored = episode.MeasuredDuration ?? episode.LocalDuration;
+
+            if (stored is { } known)
+            {
+                total += known;
+                continue;
+            }
+
+            var path = episode.LocalPath;
+
+            if (!_fileDurations.TryGetValue(path, out var measured))
+            {
+                measured = AudioDurationReader.ReadDuration(path) ??
+                           episode.Duration ??
+                           TimeSpan.Zero;
+
+                if (measured > TimeSpan.Zero)
+                {
+                    _fileDurations[path] = measured;
+                }
+            }
+
+            total += measured;
+        }
+
+        return total;
     }
 
     /// <summary>How much room the downloaded episodes take on the disk.</summary>
