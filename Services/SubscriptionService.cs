@@ -83,7 +83,9 @@ public sealed class SubscriptionService
         {
             foreach (var episode in subscription.Episodes)
             {
-                episode.Shownote = _shownotes.Get(subscription.Id, episode.Id) ?? string.Empty;
+                var note = _shownotes.Get(subscription.Id, episode.Id);
+                episode.Shownote = note?.Text ?? string.Empty;
+                episode.ShownoteHtml = note?.Html ?? string.Empty;
             }
         }
     }
@@ -188,8 +190,10 @@ public sealed class SubscriptionService
                     MeasuredDuration = previous.TryGetValue(episode.Id, out known) ? known.MeasuredDuration : null,
                     IsTranscribed = previous.TryGetValue(episode.Id, out known) && known.IsTranscribed,
                     IsTranslated = previous.TryGetValue(episode.Id, out known) && known.IsTranslated,
-                    // The notes of the episode: the feed knows them.
+                    // The notes of the episode: the feed knows them, with the markup
+                    // the transcript page shows and the text the tooltip uses.
                     Shownote = ShownoteService.Readable(episode.Shownote),
+                    ShownoteHtml = episode.Shownote?.Trim() ?? string.Empty,
                 })
                 .Where(e => !string.IsNullOrEmpty(e.Id))
                 .ToList();

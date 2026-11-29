@@ -61,6 +61,9 @@
     <x:String x:Key="L.Dictionary.Endpoint">Endpoint</x:String>
     <x:String x:Key="L.Dictionary.Failed">Lookup failed: {0}</x:String>
     <x:String x:Key="L.Dictionary.NotFound">No entry was found in the dictionary.</x:String>
+    <x:String x:Key="L.Dictionary.ProxyCustom">A custom proxy is in use ({0}).</x:String>
+    <x:String x:Key="L.Dictionary.ProxyNone">No proxy is enabled.</x:String>
+    <x:String x:Key="L.Dictionary.ProxySystem">A system proxy is in use.</x:String>
     <x:String x:Key="L.Dictionary.Querying">Looking up…</x:String>
     <x:String x:Key="L.Dictionary.ResultTitle">Dictionary validation</x:String>
     <x:String x:Key="L.Dictionary.Timeout">The request timed out. Check the endpoint and the network.</x:String>
@@ -85,7 +88,7 @@
     <x:String x:Key="L.History.ByMonth">By month</x:String>
     <x:String x:Key="L.History.ByYear">By year</x:String>
     <x:String x:Key="L.Batch.Title">Batch transcription</x:String>
-    <x:String x:Key="L.Batch.Subtitle">Pick episodes of several podcasts and transcribe and translate them in one go</x:String>
+    <x:String x:Key="L.Batch.Subtitle">Transcribe and translate the downloaded episodes of all podcasts in one go</x:String>
     <x:String x:Key="L.Batch.TranscribeAll">Transcribe</x:String>
     <x:String x:Key="L.Batch.TranslateAll">Translate</x:String>
     <x:String x:Key="L.Batch.Search">Search an episode or a podcast</x:String>
@@ -203,6 +206,7 @@
     <x:String x:Key="L.Status.NotDownloaded">Not downloaded</x:String>
     <x:String x:Key="L.Status.NotStarted">Not started</x:String>
     <x:String x:Key="L.Status.NotTranscribed">Not transcribed</x:String>
+    <x:String x:Key="L.Status.NotTranslated">Not translated</x:String>
     <x:String x:Key="L.Status.PendingCount">{0} to transcribe</x:String>
     <x:String x:Key="L.Status.PendingEight">8 to transcribe</x:String>
     <x:String x:Key="L.Status.TranscribeFailed">Transcription failed</x:String>
@@ -348,4 +352,16 @@
     <x:String x:Key="L.Transcript.AutoScroll">Follow the playback</x:String>
     <x:String x:Key="L.Transcript.SelectPodcast">Pick a podcast</x:String>
     <x:String x:Key="L.Transcript.EpisodeCount">{0} episodes</x:String>
+    <x:String x:Key="L.Transcript.Shownotes">shownotes</x:String>
+    <x:String x:Key="L.Transcript.Summary">Summary</x:String>
+    <x:String x:Key="L.Transcript.NoShownote">This episode has no shownotes.</x:String>
+    <x:String x:Key="L.Transcript.NoSummary">No summary yet.</x:String>
+    <x:String x:Key="L.Transcript.NoTranscriptForSummary">Transcribe the episode before writing a summary.</x:String>
+    <x:String x:Key="L.Transcript.SummaryGenerate">Generate summary</x:String>
+    <x:String x:Key="L.Transcript.SummaryPromptTitle">Generate a summary</x:String>
+    <x:String x:Key="L.Transcript.SummaryPromptMessage">The transcript will be sent to {0} to write a summary. Continue?</x:String>
+    <x:String x:Key="L.Transcript.Summarizing">Writing a summary…</x:String>
+    <x:String x:Key="L.Transcript.Summarized">The summary is ready.</x:String>
+    <x:String x:Key="L.Transcript.SummaryFailed">The summary failed: {0}</x:String>
+    <x:String x:Key="L.Transcript.SummaryInterface">Summary interface: {0}</x:String>
 </ResourceDictionary>

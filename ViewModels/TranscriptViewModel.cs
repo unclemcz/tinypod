@@ -20,6 +20,12 @@ public enum TranscriptViewMode
 
     /// <summary>Only the translation.</summary>
     Translation,
+
+    /// <summary>The notes the publisher put into the feed of the episode.</summary>
+    Shownotes,
+
+    /// <summary>The summary of the text, written by the model of the settings.</summary>
+    Summary,
 }
 
 /// <summary>Drives the transcript page: the episode that is shown, its transcript and
@@ -27,10 +33,12 @@ public enum TranscriptViewMode
 public sealed partial class TranscriptViewModel : ObservableObject
 {
     private readonly SubscriptionService _service;
+    private readonly DownloadedLibrary _library;
     private readonly TranscriptService _transcripts;
     private readonly WhisperModelService _models;
     private readonly WhisperTranscriber _transcriber;
     private readonly TranscriptTranslator _translator;
+    private readonly TranscriptSummarizer _summarizer;
     private readonly AudioConverter _converter;
     private readonly PlayerViewModel _player;
 
@@ -72,19 +80,23 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
     public TranscriptViewModel(
         SubscriptionService service,
+        DownloadedLibrary library,
         TranscriptService transcripts,
         WhisperModelService models,
         WhisperTranscriber transcriber,
         TranscriptTranslator translator,
+        TranscriptSummarizer summarizer,
         AudioConverter converter,
         PlayerViewModel player,
         DictionaryClient dictionary)
     {
         _service = service;
+        _library = library;
         _transcripts = transcripts;
         _models = models;
         _transcriber = transcriber;
         _translator = translator;
+        _summarizer = summarizer;
         _converter = converter;
         _player = player;
         Lookup = new WordLookupViewModel(dictionary);
@@ -159,6 +171,9 @@ public sealed partial class TranscriptViewModel : ObservableObject
         OnPropertyChanged(nameof(HeaderMeta));
         OnPropertyChanged(nameof(ServiceInfoText));
         OnPropertyChanged(nameof(TranslationInterfaceText));
+        OnPropertyChanged(nameof(SummaryInterfaceText));
+        OnPropertyChanged(nameof(SummaryPromptMessage));
+        OnPropertyChanged(nameof(SummaryErrorText));
         OnPropertyChanged(nameof(EngineInfoText));
     }
 
@@ -200,7 +215,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
     /// one of the two, never both: the audio is transcribed first, and the
     /// text that came out of it is translated afterwards.
     /// </summary>
-    public bool IsTranslating => IsBusy && !IsTranscribing;
+    public bool IsTranslating => IsBusy && !IsTranscribing && !IsSummarizing;
 
     /// <summary>How far the work has come, between 0 and 1.</summary>
     [ObservableProperty]
@@ -305,13 +320,111 @@ public sealed partial class TranscriptViewModel : ObservableObject
     public double ProgressWidth => _progressTrackWidth * Math.Clamp(Progress, 0, 1);
 
     /// <summary>True when the original text is shown.</summary>
-    public bool ShowOriginal => ViewMode != TranscriptViewMode.Translation;
+    public bool ShowOriginal =>
+        ViewMode is TranscriptViewMode.Original or TranscriptViewMode.Bilingual;
 
     /// <summary>True when both panes are shown.</summary>
     public bool ShowBilingual => ViewMode == TranscriptViewMode.Bilingual;
 
     /// <summary>True when the translation is shown.</summary>
-    public bool ShowTranslation => ViewMode != TranscriptViewMode.Original;
+    public bool ShowTranslation =>
+        ViewMode is TranscriptViewMode.Translation or TranscriptViewMode.Bilingual;
+
+    /// <summary>True when the pane with the notes of the episode is shown.</summary>
+    public bool ShowShownotes => ViewMode == TranscriptViewMode.Shownotes;
+
+    /// <summary>True when the pane with the summary is shown.</summary>
+    public bool ShowSummary => ViewMode == TranscriptViewMode.Summary;
+
+    /// <summary>True when the two panes of the transcript are shown.</summary>
+    public bool ShowTranscriptPane => HasEpisodes && (ShowOriginal || ShowTranslation);
+
+    /// <summary>True when the notes of the episode are shown.</summary>
+    public bool ShowShownotesPane => HasEpisodes && ShowShownotes;
+
+    /// <summary>True when the summary is shown.</summary>
+    public bool ShowSummaryPane => HasEpisodes && ShowSummary;
+
+    /// <summary>The notes of the episode: the details the feed carries with it.</summary>
+    public string ShownoteText => SelectedEpisode?.Model.Shownote ?? string.Empty;
+
+    /// <summary>The notes as the feed wrote them, markup and all.</summary>
+    public string ShownoteHtml => SelectedEpisode?.Model.ShownoteHtml ?? string.Empty;
+
+    /// <summary>True when the episode has notes to show.</summary>
+    public bool HasShownote => ShownoteText.Trim().Length > 0;
+
+    /// <summary>The summary of the episode, as it was written to the disk.</summary>
+    [ObservableProperty]
+    private string _summaryText = string.Empty;
+
+    partial void OnSummaryTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSummary));
+        OnPropertyChanged(nameof(ShowSummaryEmptyHint));
+        OnPropertyChanged(nameof(ShowSummaryGenerate));
+    }
+
+    /// <summary>True when a summary was written for the episode.</summary>
+    public bool HasSummary => SummaryText.Length > 0;
+
+    /// <summary>True while the summary is being written.</summary>
+    [ObservableProperty]
+    private bool _isSummarizing;
+
+    partial void OnIsSummarizingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsTranslating));
+        OnPropertyChanged(nameof(CanSummarize));
+        OnPropertyChanged(nameof(ShowSummaryEmptyHint));
+        OnPropertyChanged(nameof(ShowSummaryGenerate));
+        OnPropertyChanged(nameof(ShowSummaryNoTranscript));
+    }
+
+    /// <summary>True when the summary can be asked for.</summary>
+    public bool CanSummarize => HasSegments && !IsBusy;
+
+    /// <summary>True when the summary pane says that there is no summary yet.</summary>
+    public bool ShowSummaryEmptyHint => !HasSummary && !IsSummarizing && !HasSummaryError;
+
+    /// <summary>True when the summary pane offers to write the summary.</summary>
+    public bool ShowSummaryGenerate => !HasSummary && !IsSummarizing;
+
+    /// <summary>True when the summary pane says that there is nothing to summarize yet.</summary>
+    public bool ShowSummaryNoTranscript => !HasSegments && !IsSummarizing;
+
+    /// <summary>Why the summary could not be written, as the API put it.</summary>
+    private string _summaryErrorDetail = string.Empty;
+
+    /// <summary>True when writing the summary failed.</summary>
+    public bool HasSummaryError => _summaryErrorDetail.Length > 0;
+
+    /// <summary>"总结失败：…" — the reason the summary failed.</summary>
+    public string SummaryErrorText => HasSummaryError
+        ? LocalizationService.Format("L.Transcript.SummaryFailed", _summaryErrorDetail)
+        : string.Empty;
+
+    /// <summary>True when the page asks whether the summary should be written.</summary>
+    [ObservableProperty]
+    private bool _isSummaryPromptOpen;
+
+    /// <summary>"将调用 … 把原文提炼成总结。是否继续？" — what the question says.</summary>
+    public string SummaryPromptMessage =>
+        LocalizationService.Format("L.Transcript.SummaryPromptMessage", InterfaceAndModel());
+
+    /// <summary>Puts the reason of a failed summary into the pane.</summary>
+    private void SetSummaryError(string detail)
+    {
+        if (_summaryErrorDetail == detail)
+        {
+            return;
+        }
+
+        _summaryErrorDetail = detail;
+        OnPropertyChanged(nameof(HasSummaryError));
+        OnPropertyChanged(nameof(SummaryErrorText));
+        OnPropertyChanged(nameof(ShowSummaryEmptyHint));
+    }
 
     /// <summary>"已翻译" or "未翻译" — the state of the translation.</summary>
     public string TranslationStateText => Segments.Count > 0 && Segments.All(s => s.IsTranslated)
@@ -373,31 +486,43 @@ public sealed partial class TranscriptViewModel : ObservableObject
     /// work. It is what the page shows while the translation runs, so that the
     /// runtime of the transcription is not shown in its place.
     /// </summary>
-    public string TranslationInterfaceText
+    public string TranslationInterfaceText => InterfaceText("L.Transcript.TranslationInterface");
+
+    /// <summary>
+    /// "总结接口：DeepSeek · deepseek-flash" — the interface the summary is written
+    /// with. It is the one of the translation, and it is shown while the summary
+    /// runs, so the user sees which model the text goes to.
+    /// </summary>
+    public string SummaryInterfaceText => InterfaceText("L.Transcript.SummaryInterface");
+
+    /// <summary>The service and the model, e.g. "DeepSeek · deepseek-flash".</summary>
+    private static string InterfaceAndModel()
     {
-        get
+        var parts = new List<string>(2);
+
+        var name = InterfaceName();
+
+        if (name.Length > 0)
         {
-            var parts = new List<string>(2);
-
-            var name = InterfaceName();
-
-            if (name.Length > 0)
-            {
-                parts.Add(name);
-            }
-
-            var model = SettingsService.TranslationModel;
-
-            if (model.Length > 0)
-            {
-                parts.Add(model);
-            }
-
-            return parts.Count == 0
-                ? string.Empty
-                : LocalizationService.Format(
-                    "L.Transcript.TranslationInterface", string.Join(" · ", parts));
+            parts.Add(name);
         }
+
+        var model = SettingsService.TranslationModel;
+
+        if (model.Length > 0)
+        {
+            parts.Add(model);
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>A line naming the interface, or an empty string when it has no name.</summary>
+    private static string InterfaceText(string key)
+    {
+        var text = InterfaceAndModel();
+
+        return text.Length == 0 ? string.Empty : LocalizationService.Format(key, text);
     }
 
     /// <summary>
@@ -435,6 +560,9 @@ public sealed partial class TranscriptViewModel : ObservableObject
     /// <summary>The size of the text of the transcript, as it is shown to the user.</summary>
     public string FontSizeText => $"{FontSize:0}";
 
+    /// <summary>The height of a line in the panes that are not made of rows.</summary>
+    public double BodyLineHeight => Math.Round(FontSize * 1.6);
+
     partial void OnFontSizeChanged(double value)
     {
         // The size is remembered, so the next start looks the same.
@@ -446,6 +574,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(FontSizeText));
+        OnPropertyChanged(nameof(BodyLineHeight));
 
         IncreaseFontSizeCommand.NotifyCanExecuteChanged();
         DecreaseFontSizeCommand.NotifyCanExecuteChanged();
@@ -469,56 +598,130 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
     // ------------------------------------------------------ the view mode
 
+    // The chips are fields of their own, kept in step with the view mode, and not
+    // values computed from it: a ToggleButton writes its own state while it is
+    // clicked, and a notification raised in that moment is lost. A chip that has to
+    // be put back — the one of the mode that is shown, which cannot be turned off —
+    // is put back by setting the field, so the binding sees the value it wrote
+    // change. A computed property raised a notification the control never followed,
+    // and the chip stayed unchecked.
+
     /// <summary>The chip of the original text.</summary>
-    public bool IsOriginalView
+    [ObservableProperty]
+    private bool _isOriginalView;
+
+    partial void OnIsOriginalViewChanged(bool value)
     {
-        get => ViewMode == TranscriptViewMode.Original;
-        set
+        if (value)
         {
-            if (value)
-            {
-                ViewMode = TranscriptViewMode.Original;
-            }
-            else if (ViewMode == TranscriptViewMode.Original)
-            {
-                // The chip cannot be turned off: the mode is put back.
-                OnPropertyChanged(nameof(IsOriginalView));
-            }
+            ViewMode = TranscriptViewMode.Original;
+        }
+        else
+        {
+            KeepChip(TranscriptViewMode.Original, () => IsOriginalView = true);
         }
     }
 
-    /// <summary>The chip of the bilingual view.</summary>
-    public bool IsBilingualView
+    /// <summary>
+    /// The chip of the bilingual view. It is on at the start, as the mode is: the
+    /// chips follow a change of the mode, and nothing has changed yet when the page
+    /// is built.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isBilingualView = true;
+
+    partial void OnIsBilingualViewChanged(bool value)
     {
-        get => ViewMode == TranscriptViewMode.Bilingual;
-        set
+        if (value)
         {
-            if (value)
-            {
-                ViewMode = TranscriptViewMode.Bilingual;
-            }
-            else if (ViewMode == TranscriptViewMode.Bilingual)
-            {
-                OnPropertyChanged(nameof(IsBilingualView));
-            }
+            ViewMode = TranscriptViewMode.Bilingual;
+        }
+        else
+        {
+            KeepChip(TranscriptViewMode.Bilingual, () => IsBilingualView = true);
         }
     }
 
     /// <summary>The chip of the translation.</summary>
-    public bool IsTranslationView
+    [ObservableProperty]
+    private bool _isTranslationView;
+
+    partial void OnIsTranslationViewChanged(bool value)
     {
-        get => ViewMode == TranscriptViewMode.Translation;
-        set
+        if (value)
         {
-            if (value)
-            {
-                ViewMode = TranscriptViewMode.Translation;
-            }
-            else if (ViewMode == TranscriptViewMode.Translation)
-            {
-                OnPropertyChanged(nameof(IsTranslationView));
-            }
+            ViewMode = TranscriptViewMode.Translation;
         }
+        else
+        {
+            KeepChip(TranscriptViewMode.Translation, () => IsTranslationView = true);
+        }
+    }
+
+    /// <summary>The chip of the notes of the episode.</summary>
+    [ObservableProperty]
+    private bool _isShownotesView;
+
+    partial void OnIsShownotesViewChanged(bool value)
+    {
+        if (value)
+        {
+            ViewMode = TranscriptViewMode.Shownotes;
+        }
+        else
+        {
+            KeepChip(TranscriptViewMode.Shownotes, () => IsShownotesView = true);
+        }
+    }
+
+    /// <summary>
+    /// The chip of the summary. A summary that is there is shown; one that is not
+    /// is asked for first — the chip goes back when the question is answered with no.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isSummaryView;
+
+    partial void OnIsSummaryViewChanged(bool value)
+    {
+        if (value)
+        {
+            if (ViewMode != TranscriptViewMode.Summary)
+            {
+                RequestSummary();
+            }
+
+            return;
+        }
+
+        // The chip cannot be turned off while the summary is shown: the mode is put
+        // back.
+        KeepChip(TranscriptViewMode.Summary, () => IsSummaryView = true);
+    }
+
+    /// <summary>
+    /// Puts a chip that cannot be turned off back on, after the click that turned it
+    /// off is over.
+    ///
+    /// A ToggleButton writes its own state while it is clicked, and a value that is
+    /// set in that moment is not followed by the binding — the chip stayed unchecked.
+    /// The value is set once the click is done, and only when the page still shows
+    /// the mode of that chip: a click on another chip in the meantime is a mode of
+    /// its own.
+    /// </summary>
+    private void KeepChip(TranscriptViewMode mode, Action restore)
+    {
+        if (ViewMode != mode)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ViewMode == mode)
+            {
+                restore();
+            }
+        });
     }
 
     // ------------------------------------------------------- property hooks
@@ -530,6 +733,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         Lookup.Dismiss();
 
         LoadSegments(value);
+        LoadSummary(value);
 
         // The episode that is picked here is the one the player bar holds, so
         // the play button of the bar plays the episode that is shown. The
@@ -570,10 +774,23 @@ public sealed partial class TranscriptViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSegments));
         OnPropertyChanged(nameof(CanTranscribe));
         OnPropertyChanged(nameof(CanTranslate));
+        OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(SegmentCount));
         OnPropertyChanged(nameof(SegmentCountText));
         OnPropertyChanged(nameof(StatsText));
         OnPropertyChanged(nameof(TranslationStateText));
+        OnPropertyChanged(nameof(ShownoteText));
+        OnPropertyChanged(nameof(ShownoteHtml));
+        OnPropertyChanged(nameof(HasShownote));
+        NotifyPanes();
+    }
+
+    /// <summary>Tells the view which of the body panes is shown.</summary>
+    private void NotifyPanes()
+    {
+        OnPropertyChanged(nameof(ShowTranscriptPane));
+        OnPropertyChanged(nameof(ShowShownotesPane));
+        OnPropertyChanged(nameof(ShowSummaryPane));
     }
 
     partial void OnSelectedPodcastChanged(TranscriptPodcastViewModel? value)
@@ -585,6 +802,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CanTranscribe));
         OnPropertyChanged(nameof(CanTranslate));
+        OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(IsTranslating));
     }
 
@@ -595,12 +813,23 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
     partial void OnViewModeChanged(TranscriptViewMode value)
     {
-        OnPropertyChanged(nameof(IsOriginalView));
-        OnPropertyChanged(nameof(IsBilingualView));
-        OnPropertyChanged(nameof(IsTranslationView));
+        // The question belongs to the mode it was asked from: another mode is
+        // another answer.
+        IsSummaryPromptOpen = false;
+
+        // The chips follow the mode they stand for.
+        IsOriginalView = value == TranscriptViewMode.Original;
+        IsBilingualView = value == TranscriptViewMode.Bilingual;
+        IsTranslationView = value == TranscriptViewMode.Translation;
+        IsShownotesView = value == TranscriptViewMode.Shownotes;
+        IsSummaryView = value == TranscriptViewMode.Summary;
+
         OnPropertyChanged(nameof(ShowOriginal));
         OnPropertyChanged(nameof(ShowBilingual));
         OnPropertyChanged(nameof(ShowTranslation));
+        OnPropertyChanged(nameof(ShowShownotes));
+        OnPropertyChanged(nameof(ShowSummary));
+        NotifyPanes();
     }
 
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressWidth));
@@ -646,7 +875,11 @@ public sealed partial class TranscriptViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Rebuilds the list of podcasts from the subscriptions.
+    /// Rebuilds the list of podcasts from what is on the disk.
+    ///
+    /// The files are the source, not the feeds: a podcast that was unsubscribed
+    /// is listed while its files are still there, and an episode that a refresh
+    /// dropped from the feed stays in the list of its podcast.
     ///
     /// The podcast that owns the episode the page should show comes first: the
     /// page opens on the episode of the player.
@@ -657,15 +890,9 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
         Podcasts.Clear();
 
-        foreach (var podcast in _service.Subscriptions)
+        foreach (var podcast in _library.Discover())
         {
-            // Only a podcast that owns an episode on disk has something to transcribe.
-            var count = podcast.Episodes.Count(IsOnDisk);
-
-            if (count > 0)
-            {
-                Podcasts.Add(new TranscriptPodcastViewModel(podcast, count));
-            }
+            Podcasts.Add(new TranscriptPodcastViewModel(podcast.Podcast, podcast.Episodes));
         }
 
         // The episode that is asked for comes first, then the one that is playing.
@@ -700,11 +927,14 @@ public sealed partial class TranscriptViewModel : ObservableObject
         if (SelectedPodcast is not { } podcast)
         {
             OnPropertyChanged(nameof(HasEpisodes));
+            NotifyPanes();
             return;
         }
 
-        foreach (var episode in podcast.Model.Episodes
-                     .Where(IsOnDisk)
+        // The episodes belong to the podcast row: they are the ones the library
+        // found on the disk for it, including the files of the episodes the feed
+        // no longer carries.
+        foreach (var episode in podcast.Episodes
                      .OrderByDescending(e => e.PublishedAt ?? DateTimeOffset.MinValue))
         {
             Episodes.Add(new TranscriptEpisodeViewModel(episode, podcast.Title, podcast.Model.Id)
@@ -731,15 +961,8 @@ public sealed partial class TranscriptViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasEpisodes));
+        NotifyPanes();
     }
-
-    /// <summary>
-    /// True when the episode belongs on this page: its audio is on the disk, or its
-    /// transcript is. The audio can be cleaned away while the text stays — the text is
-    /// found through the path of the audio file, so the path is kept.
-    /// </summary>
-    private bool IsOnDisk(PodcastEpisode episode) =>
-        (episode.IsDownloaded && episode.LocalPath.Length > 0) || _transcripts.Exists(episode);
 
     /// <summary>
     /// Shows the episode that is playing. The page may not have its list yet, so the
@@ -858,7 +1081,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
     /// <summary>True when the podcast owns the given episode.</summary>
     private static bool Owns(TranscriptPodcastViewModel podcast, PodcastEpisode episode) =>
-        podcast.Model.Episodes.Any(e => SameEpisode(e, episode));
+        podcast.Episodes.Any(e => SameEpisode(e, episode));
 
     /// <summary>
     /// True when two episodes are the same one: the same file, or — when the
@@ -979,10 +1202,19 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasSegments));
         OnPropertyChanged(nameof(CanTranslate));
+        OnPropertyChanged(nameof(CanSummarize));
+        OnPropertyChanged(nameof(ShowSummaryNoTranscript));
         OnPropertyChanged(nameof(SegmentCount));
         OnPropertyChanged(nameof(SegmentCountText));
         OnPropertyChanged(nameof(StatsText));
         OnPropertyChanged(nameof(TranslationStateText));
+    }
+
+    /// <summary>Reads the summary of the episode, when one was written before.</summary>
+    private void LoadSummary(TranscriptEpisodeViewModel? row)
+    {
+        SetSummaryError(string.Empty);
+        SummaryText = row is null ? string.Empty : _transcripts.ReadSummary(row.Model);
     }
 
     // ---------------------------------------------------------- transcribing
@@ -1038,6 +1270,9 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
             _transcripts.Save(row.Model, segments);
 
+            // The summary belonged to the text that was transcribed before.
+            _transcripts.DeleteSummary(row.Model);
+
             row.Model.IsTranscribed = true;
             row.HasTranscript = true;
 
@@ -1049,6 +1284,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
             await SaveStateAsync();
 
             LoadSegments(row);
+            LoadSummary(row);
 
             // The runtime is only known once a model has been loaded.
             NotifyRuntime();
@@ -1144,6 +1380,136 @@ public sealed partial class TranscriptViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    // ----------------------------------------------------------- summarizing
+
+    /// <summary>
+    /// Shows the summary that was written before, or asks whether one should be
+    /// written. The question is only asked when there is nothing to show: a summary
+    /// that is on the disk is what the chip opens.
+    /// </summary>
+    [RelayCommand]
+    private void RequestSummary()
+    {
+        if (SelectedEpisode is null)
+        {
+            IsSummaryView = false;
+            return;
+        }
+
+        // The card of the dictionary belongs to the text that was on the screen.
+        Lookup.Dismiss();
+
+        // A summary that is there is shown; an episode without a transcript has
+        // nothing to summarize, and its pane says what is missing.
+        if (HasSummary || !HasSegments)
+        {
+            ViewMode = TranscriptViewMode.Summary;
+            return;
+        }
+
+        if (IsBusy)
+        {
+            IsSummaryView = false;
+            return;
+        }
+
+        if (SettingsService.TranslationApiKey.Length == 0)
+        {
+            StatusMessage = LocalizationService.Translate("L.Translation.MissingConfig");
+            IsSummaryView = false;
+            return;
+        }
+
+        // The question is put together when it opens: the service and the model are
+        // read then, so the words are the ones of the settings in use.
+        OnPropertyChanged(nameof(SummaryPromptMessage));
+        IsSummaryPromptOpen = true;
+    }
+
+    /// <summary>The question was answered with yes: the summary is written.</summary>
+    [RelayCommand]
+    private async Task ConfirmSummaryAsync()
+    {
+        IsSummaryPromptOpen = false;
+
+        if (SelectedEpisode is not { } row || IsBusy || !HasSegments)
+        {
+            // Nothing is shown: the chip goes back to the mode the page is in.
+            IsSummaryView = false;
+            return;
+        }
+
+        ViewMode = TranscriptViewMode.Summary;
+
+        IsSummarizing = true;
+        IsBusy = true;
+        Progress = 0;
+        SetSummaryError(string.Empty);
+        StatusMessage = LocalizationService.Translate("L.Transcript.Summarizing");
+
+        _cancellation = new CancellationTokenSource();
+
+        try
+        {
+            var text = string.Join("\n", Segments.Select(segment => segment.Text));
+            var language = TranslationLanguages.NameOf(SettingsService.TranslationTargetLanguage);
+
+            var summary = await _summarizer.SummarizeAsync(text, language, _cancellation.Token);
+
+            // The summary belongs to the episode that was asked for, whatever the
+            // page shows now.
+            try
+            {
+                _transcripts.SaveSummary(row.Model, summary);
+                StatusMessage = LocalizationService.Translate("L.Transcript.Summarized");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The summary is shown anyway; it is gone after a restart.
+                StatusMessage = ex.Message;
+            }
+
+            if (ReferenceEquals(SelectedEpisode, row))
+            {
+                SummaryText = summary;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = LocalizationService.Translate("L.Transcript.Cancelled");
+        }
+        catch (Exception ex) when (ex is TranslationException or IOException or UnauthorizedAccessException)
+        {
+            SetSummaryError(ex.Message);
+            StatusMessage = LocalizationService.Format("L.Transcript.SummaryFailed", ex.Message);
+        }
+        finally
+        {
+            IsSummarizing = false;
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>The question was answered with no: nothing is written.</summary>
+    [RelayCommand]
+    private void CancelSummary()
+    {
+        IsSummaryPromptOpen = false;
+
+        // The chip put itself on when it was clicked, before the question was
+        // answered; the page still shows the mode it was in, so the chip goes
+        // back to that mode. The field is set back rather than a notification
+        // raised: only the value the control wrote changing gets it to follow.
+        IsSummaryView = false;
+    }
+
+    /// <summary>Closes the question of the summary — the page is being taken apart.</summary>
+    public void CloseSummaryPrompt()
+    {
+        IsSummaryPromptOpen = false;
+        IsSummaryView = false;
     }
 
     // -------------------------------------------------------------- helpers

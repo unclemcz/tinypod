@@ -87,7 +87,7 @@
                                 </ComboBox>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.Settings.CheckUpdates}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
-                                <ToggleButton Theme="{StaticResource AppSwitch}" Grid.Row="2" Grid.Column="1" IsChecked="True" Margin="0,10,0,0"/>
+                                <ToggleButton Theme="{StaticResource AppSwitch}" Grid.Row="2" Grid.Column="1" IsChecked="False" IsEnabled="False" Margin="0,10,0,0"/>
                             </Grid>
                         </StackPanel>
                     </Border>

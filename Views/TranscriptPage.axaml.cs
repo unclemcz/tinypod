@@ -147,14 +147,31 @@ public partial class TranscriptPage : UserControl
         TranslationScroll.ScrollChanged += (_, e) =>
             OnUserScroll(TranslationScroll, e, ref _translationOffset, ref _translationTakenOver);
 
-        // A word of the original text is looked up when the pointer is let go. The
-        // block handles the release itself, so the handler is asked for the events
-        // that were handled as well.
+        // A word of the text that can be looked up — the original text or the notes
+        // of the episode — is looked up when the pointer is let go. The block
+        // handles the release itself, so the handler is asked for the events that
+        // were handled as well. Both texts go through the same picker.
         OriginalList.AddHandler(
             InputElement.PointerReleasedEvent,
-            OnOriginalPointerReleased,
+            OnLookupPointerReleased,
             RoutingStrategies.Bubble,
             handledEventsToo: true);
+
+        ShownotesText.AddHandler(
+            InputElement.PointerReleasedEvent,
+            OnLookupPointerReleased,
+            RoutingStrategies.Bubble,
+            handledEventsToo: true);
+
+        // A scroll of the notes moves the word away from under the card, as a
+        // scroll of the transcript panes does.
+        ShownotesScroll.ScrollChanged += (_, _) =>
+        {
+            if (_viewModel.ShowShownotesPane)
+            {
+                _viewModel.Lookup.Dismiss();
+            }
+        };
 
         // A press outside the card closes it. The click is not marked handled: the
         // word under it is still looked up.
@@ -205,8 +222,10 @@ public partial class TranscriptPage : UserControl
         // and must not take the follow of the playback away while the page is gone.
         _detached = true;
 
-        // The card does not outlive the page it belongs to.
+        // The card does not outlive the page it belongs to, and neither does the
+        // question of the summary.
         _viewModel.Lookup.Dismiss();
+        _viewModel.CloseSummaryPrompt();
     }
 
     /// <summary>
@@ -319,6 +338,7 @@ public partial class TranscriptPage : UserControl
         {
             TranscriptViewMode.Original => new ColumnDefinitions("*,0,0"),
             TranscriptViewMode.Translation => new ColumnDefinitions("0,0,*"),
+            TranscriptViewMode.Shownotes or TranscriptViewMode.Summary => new ColumnDefinitions("*,0,0"),
             _ => new ColumnDefinitions("13*,4,10*"),
         };
     }
@@ -596,10 +616,10 @@ public partial class TranscriptPage : UserControl
     // ------------------------------------------------------------ word lookup
 
     /// <summary>
-    /// A word of the original text was clicked or selected: the card is opened on
-    /// it.
+    /// A word of the original text or of the notes of the episode was clicked or
+    /// selected: the card is opened on it.
     /// </summary>
-    private void OnOriginalPointerReleased(object? sender, PointerReleasedEventArgs e)
+    private void OnLookupPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         if (e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual source)
         {

@@ -140,6 +140,60 @@ public sealed class EpisodeDownloadService
     public static bool IsOnDisk(PodcastEpisode episode) =>
         !string.IsNullOrWhiteSpace(episode.LocalPath) && File.Exists(episode.LocalPath);
 
+    /// <summary>True when the path carries the extension of an audio file the app downloads.</summary>
+    public static bool IsAudioFile(string path) =>
+        KnownExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every audio file under the download folder, with the name of the podcast
+    /// folder it lives in.
+    ///
+    /// The files are what the app has downloaded, and the app is not asked: an
+    /// episode that left the feed — or whose podcast was unsubscribed — keeps its
+    /// audio here, and the batch page works on the files that are there.
+    /// </summary>
+    public IEnumerable<(string PodcastFolder, string Path)> EnumerateAudioFiles()
+    {
+        if (string.IsNullOrWhiteSpace(RootDirectory) || !Directory.Exists(RootDirectory))
+        {
+            yield break;
+        }
+
+        string[] directories;
+
+        try
+        {
+            directories = Directory.GetDirectories(RootDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+
+        foreach (var directory in directories)
+        {
+            string[] files;
+
+            try
+            {
+                files = Directory.GetFiles(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A folder that cannot be read contributes nothing.
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                if (IsAudioFile(file))
+                {
+                    yield return (Path.GetFileName(directory), file);
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// The file name an episode is stored under. The title is kept for readability and a
     /// hash of the episode id keeps two episodes with the same title apart.
@@ -153,6 +207,37 @@ public sealed class EpisodeDownloadService
         }
 
         return $"{Hash(episode.Id)}-{name}{Extension(episode.AudioUrl)}";
+    }
+
+    /// <summary>
+    /// The title that was written into the file name of an episode. The name starts
+    /// with the hash of the episode id (<c>1a2b3c4d-Title.mp3</c>), which is dropped
+    /// here: what is left is the title the file was downloaded under.
+    /// </summary>
+    public static string TitleFromFileName(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+
+        if (name.Length > 9 && name[8] == '-' && IsHash(name.AsSpan(0, 8)))
+        {
+            return name[9..];
+        }
+
+        return name;
+    }
+
+    /// <summary>True when the text is the eight hex digits of the hash in a file name.</summary>
+    private static bool IsHash(ReadOnlySpan<char> text)
+    {
+        foreach (var character in text)
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The extension of an audio address, e.g. ".mp3".</summary>

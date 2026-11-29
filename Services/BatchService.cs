@@ -54,6 +54,7 @@ public sealed class BatchService
 {
     private readonly SubscriptionService _service;
     private readonly EpisodeDownloadService _downloads;
+    private readonly DownloadedLibrary _library;
     private readonly AudioConverter _converter;
     private readonly WhisperModelService _models;
     private readonly WhisperTranscriber _transcriber;
@@ -63,6 +64,7 @@ public sealed class BatchService
     public BatchService(
         SubscriptionService service,
         EpisodeDownloadService downloads,
+        DownloadedLibrary library,
         AudioConverter converter,
         WhisperModelService models,
         WhisperTranscriber transcriber,
@@ -71,11 +73,40 @@ public sealed class BatchService
     {
         _service = service;
         _downloads = downloads;
+        _library = library;
         _converter = converter;
         _models = models;
         _transcriber = transcriber;
         _transcripts = transcripts;
         _translator = translator;
+    }
+
+    /// <summary>
+    /// The episodes a batch can work on: every episode whose audio is on the disk.
+    ///
+    /// The list is the one of <see cref="DownloadedLibrary"/> with the episodes
+    /// that have only a transcript left taken out: the audio is what the work
+    /// needs, and a transcript whose audio was cleaned away is not an episode the
+    /// batch can transcribe.
+    /// </summary>
+    public IReadOnlyList<BatchItem> DiscoverDownloaded()
+    {
+        var items = new List<BatchItem>();
+
+        foreach (var podcast in _library.Discover())
+        {
+            foreach (var episode in podcast.Episodes)
+            {
+                if (!EpisodeDownloadService.IsOnDisk(episode))
+                {
+                    continue;
+                }
+
+                items.Add(new BatchItem(episode, podcast.Podcast.Title));
+            }
+        }
+
+        return items;
     }
 
     /// <summary>
@@ -343,12 +374,10 @@ public sealed class BatchService
         SynchronizationContext? context,
         CancellationToken ct)
     {
-        // An episode that is not transcribed cannot be translated.
-        if (!item.Episode.IsTranscribed)
-        {
-            return;
-        }
-
+        // The transcript on the disk is what is translated: an episode that is not
+        // transcribed has no lines and is left alone. The file is the truth — the
+        // flags of the subscriptions can be out of step with it, and a file whose
+        // episode left the feed has no flags at all.
         var segments = _transcripts.Load(item.Episode);
 
         if (segments.Count == 0)

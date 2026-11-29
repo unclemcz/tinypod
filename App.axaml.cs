@@ -36,6 +36,9 @@ public partial class App : Application
     /// <summary>Translates a transcript with the API.</summary>
     public TranscriptTranslator Translator { get; }
 
+    /// <summary>Writes the summary of a transcript with the same API.</summary>
+    public TranscriptSummarizer Summarizer { get; }
+
     /// <summary>Keeps the Whisper models on disk and downloads them.</summary>
     public WhisperModelService Models { get; }
 
@@ -89,13 +92,19 @@ public partial class App : Application
         Translation = new TranslationClient();
         Dictionary = new DictionaryClient();
         Translator = new TranscriptTranslator(Translation);
+        Summarizer = new TranscriptSummarizer(Translation);
         Models = new WhisperModelService();
         Transcriber = new WhisperTranscriber(Models);
         Transcripts = new TranscriptService();
         Converter = new AudioConverter();
         History = new HistoryService();
+
+        // The episodes that are on the disk, grouped by podcast: both the batch
+        // page and the picker of the transcript page read their list from it.
+        var library = new DownloadedLibrary(Subscriptions, Downloads, Transcripts);
+
         Batch = new BatchService(
-            Subscriptions, Downloads, Converter, Models, Transcriber, Transcripts, Translator);
+            Subscriptions, Downloads, library, Converter, Models, Transcriber, Transcripts, Translator);
         Storage = new StorageService(Transcripts);
 
         ManageViewModel = new ManageViewModel(Subscriptions, Covers, PodcastSearch);
@@ -103,7 +112,8 @@ public partial class App : Application
         SubscriptionsViewModel = new SubscriptionsViewModel(Subscriptions, Covers, Downloads, PlayerViewModel);
         SettingsViewModel = new SettingsViewModel(Translation, Dictionary, Models, Subscriptions, Storage);
         TranscriptViewModel = new TranscriptViewModel(
-            Subscriptions, Transcripts, Models, Transcriber, Translator, Converter, PlayerViewModel, Dictionary);
+            Subscriptions, library, Transcripts, Models, Transcriber, Translator, Summarizer,
+            Converter, PlayerViewModel, Dictionary);
         HistoryViewModel = new HistoryViewModel(History, Subscriptions, Transcripts);
         BatchViewModel = new BatchViewModel(Subscriptions, Batch, Transcripts);
 

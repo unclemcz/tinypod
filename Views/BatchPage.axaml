@@ -34,12 +34,10 @@
                               IsChecked="{Binding IsAllFilter, Mode=TwoWay}"/>
                 <ToggleButton Classes="chip" Content="{DynamicResource L.Common.Downloaded}"
                               IsChecked="{Binding IsDownloadedFilter, Mode=TwoWay}"/>
-                <ToggleButton Classes="chip" Content="{DynamicResource L.Status.NotDownloaded}"
-                              IsChecked="{Binding IsNotDownloadedFilter, Mode=TwoWay}"/>
-                <ToggleButton Classes="chip" Content="{DynamicResource L.Common.Transcribed}"
-                              IsChecked="{Binding IsTranscribedFilter, Mode=TwoWay}"/>
                 <ToggleButton Classes="chip" Content="{DynamicResource L.Status.NotTranscribed}"
                               IsChecked="{Binding IsNotTranscribedFilter, Mode=TwoWay}"/>
+                <ToggleButton Classes="chip" Content="{DynamicResource L.Status.NotTranslated}"
+                              IsChecked="{Binding IsNotTranslatedFilter, Mode=TwoWay}"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <TextBlock Text="{Binding SelectedCountText}" Classes="meta" VerticalAlignment="Center"/>

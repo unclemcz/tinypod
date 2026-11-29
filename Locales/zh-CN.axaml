@@ -61,6 +61,9 @@
     <x:String x:Key="L.Dictionary.Endpoint">接口地址</x:String>
     <x:String x:Key="L.Dictionary.Failed">查询失败：{0}</x:String>
     <x:String x:Key="L.Dictionary.NotFound">词典中没有找到这个词</x:String>
+    <x:String x:Key="L.Dictionary.ProxyCustom">当前使用自定义代理（{0}）。</x:String>
+    <x:String x:Key="L.Dictionary.ProxyNone">当前未启用代理。</x:String>
+    <x:String x:Key="L.Dictionary.ProxySystem">当前使用系统代理。</x:String>
     <x:String x:Key="L.Dictionary.Querying">查询中…</x:String>
     <x:String x:Key="L.Dictionary.ResultTitle">词典验证结果</x:String>
     <x:String x:Key="L.Dictionary.Timeout">请求超时，请检查接口地址和网络。</x:String>
@@ -85,7 +88,7 @@
     <x:String x:Key="L.History.ByMonth">按月</x:String>
     <x:String x:Key="L.History.ByYear">按年</x:String>
     <x:String x:Key="L.Batch.Title">批量转译</x:String>
-    <x:String x:Key="L.Batch.Subtitle">选择多个播客的节目，批量转写与翻译</x:String>
+    <x:String x:Key="L.Batch.Subtitle">以下载的音频为基础，批量转写与翻译多个播客的节目</x:String>
     <x:String x:Key="L.Batch.TranscribeAll">批量转写</x:String>
     <x:String x:Key="L.Batch.TranslateAll">批量翻译</x:String>
     <x:String x:Key="L.Batch.Search">搜索节目或播客</x:String>
@@ -203,6 +206,7 @@
     <x:String x:Key="L.Status.NotDownloaded">未下载</x:String>
     <x:String x:Key="L.Status.NotStarted">未开始</x:String>
     <x:String x:Key="L.Status.NotTranscribed">未转写</x:String>
+    <x:String x:Key="L.Status.NotTranslated">未翻译</x:String>
     <x:String x:Key="L.Status.PendingCount">待转写 {0}</x:String>
     <x:String x:Key="L.Status.PendingEight">待转写 8</x:String>
     <x:String x:Key="L.Status.TranscribeFailed">转写失败</x:String>
@@ -348,4 +352,16 @@
     <x:String x:Key="L.Transcript.AutoScroll">跟随播放滚动</x:String>
     <x:String x:Key="L.Transcript.SelectPodcast">选择播客</x:String>
     <x:String x:Key="L.Transcript.EpisodeCount">{0} 集</x:String>
+    <x:String x:Key="L.Transcript.Shownotes">导语</x:String>
+    <x:String x:Key="L.Transcript.Summary">总结</x:String>
+    <x:String x:Key="L.Transcript.NoShownote">这一集没有导语。</x:String>
+    <x:String x:Key="L.Transcript.NoSummary">还没有生成总结。</x:String>
+    <x:String x:Key="L.Transcript.NoTranscriptForSummary">先转写这一集，才能生成总结。</x:String>
+    <x:String x:Key="L.Transcript.SummaryGenerate">生成总结</x:String>
+    <x:String x:Key="L.Transcript.SummaryPromptTitle">生成总结</x:String>
+    <x:String x:Key="L.Transcript.SummaryPromptMessage">将调用 {0} 把原文提炼成总结。是否继续？</x:String>
+    <x:String x:Key="L.Transcript.Summarizing">正在生成总结…</x:String>
+    <x:String x:Key="L.Transcript.Summarized">总结已生成。</x:String>
+    <x:String x:Key="L.Transcript.SummaryFailed">总结失败：{0}</x:String>
+    <x:String x:Key="L.Transcript.SummaryInterface">总结接口：{0}</x:String>
 </ResourceDictionary>

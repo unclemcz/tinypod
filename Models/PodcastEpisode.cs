@@ -60,4 +60,13 @@ public sealed class PodcastEpisode
     /// </summary>
     [JsonIgnore]
     public string Shownote { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The notes as the feed wrote them: the markup is kept, so the transcript page
+    /// can show the formatting (bold, links, lists) instead of plain text. It lives
+    /// with <see cref="Shownote"/> in <see cref="Services.ShownoteService"/> and is not
+    /// part of the subscriptions file either.
+    /// </summary>
+    [JsonIgnore]
+    public string ShownoteHtml { get; set; } = string.Empty;
 }

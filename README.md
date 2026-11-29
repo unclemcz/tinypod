@@ -2,7 +2,8 @@
 
 **tinypod** 是一个用Avalonia开发的理论上是跨平台的播客客户端，通过本地whisper模型**把播客音频转成带时间戳的文字**，再通过兼容OpenAI接口把文字**翻译成目标语言**。
 
-**当前只在Ubuntu2604下开发测试**
+**当前只在Ubuntu2604下开发测试，默认提供linux-x64.deb包，其他平台请自行编译。**
+
 
 ---
 ## 演示视频
@@ -25,7 +26,7 @@
 
 ### 转写与翻译
 
-左边是whisper识别出来的原文，右边是译文，支持滚动。顶部可以切「原文 / 双语 / 译文」，字号用 A− / A+ 调。
+左边是whisper识别出来的原文，右边是译文，支持滚动。顶部的播客与节目选择以已下载的音频文件为准：即使播客已取消订阅、或节目已从 feed 中消失，只要音频还在下载文件夹里，就能在这里选到。顶部可以切「原文 / 双语 / 译文 / 导语 / 总结」，字号用 A− / A+ 调。导语是节目简介，保留 feed 里的 HTML 格式（段落、加粗、链接、列表），其中的单词同样可以查词典；总结按需生成——第一次点击会询问是否调用翻译所用的 AI 模型把原文提炼成概要，生成后保存在音频旁边，下次打开直接显示。
 
 <p align="center">
   <img src="ReadMeImages/2026-11-10%2020-45-11.png" alt="转写与翻译" width="880">
@@ -33,7 +34,7 @@
 
 ### 批量转译
 
-播客可以按状态筛选，「批量转写」「批量翻译」一次性处理。
+以已下载的音频为基础，所有播客的节目按「未转写」「未翻译」等状态筛选，「批量转写」「批量翻译」一次性处理；播客更新后从 feed 里消失的节目，只要音频还在下载文件夹里，也照样列出来。
 
 <p align="center">
   <img src="ReadMeImages/2026-11-10%2020-46-50.png" alt="批量转译" width="880">
@@ -73,17 +74,17 @@ dotnet build -c Release # 发布版
 dotnet run              # 运行
 ```
 
-> **本地构建默认包含 CUDA**：`dotnet build` / `dotnet run` 不带 `-r`，会把 Whisper 的所有后端都放进产物（`cpu;noavx;vulkan;openvino;cuda;coreml`），有 NVIDIA 显卡和 CUDA 运行时（驱动不够，还要 `libcudart`）的机器直接就能用上显卡。只有带 `-r` 的构建（`dotnet publish -r …`、`dotnet deb`）才换成不含 CUDA 的小集合，见下面「打包为deb」一节。
+> **所有构建都包含 CUDA**：`dotnet build`、`dotnet run`、`dotnet publish -r …` 和 `dotnet deb` 的产物都带着 Whisper 的全部后端（`cpu;noavx;vulkan;openvino;cuda;coreml`）。有 NVIDIA 显卡和 CUDA 运行时（驱动不够，还要 `libcudart`）的机器直接就能用上显卡，没有显卡的机器自动回退到 CPU 后端。
 
 > **关于 NuGet 源**：`nuget.config` 把包源固定成了华为云镜像，国内拉包快很多。想用官方 nuget.org 或别的镜像，把那个 `<add key="huaweicloud" .../>` 换掉即可。
 
 
 | 目标平台 | 发布命令 | publish 出来 |
 | --- | --- | --- |
-| ‌Windows x64‌ | dotnet publish -c Release -r win-x64 --self-contained true | 272 MB |
+| ‌Windows x64‌ | dotnet publish -c Release -r win-x64 --self-contained true | 961 MB |
 | ‌macOS Intel‌ | dotnet publish -c Release -r osx-x64 --self-contained true | 113 MB |
 | ‌macOS Apple Silicon‌ | dotnet publish -c Release -r osx-arm64 --self-contained true | 121 MB |
-| ‌Linux x64‌ | dotnet publish -c Release -r linux-x64 --self-contained true | 171 MB |
+| ‌Linux x64‌ | dotnet publish -c Release -r linux-x64 --self-contained true | 877 MB |
 | ‌Linux ARM64‌ | dotnet publish -c Release -r linux-arm64 --self-contained true | 113 MB |
 
 > 产物里只有目标平台的 Whisper 原生库（见下面「打包为deb」一节）。`--self-contained true` 写不写都行：csproj 里 `SelfContained` 对带 `-r` 的构建已经打开了。
@@ -112,24 +113,16 @@ dotnet tool install --global dotnet-deb
 dotnet deb install          # 生成 Directory.Build.props（Packaging.Targets）
 
 # 打包（这个工具要 .NET 9，机器上只有 .NET 10 时要这一行）
+# 有如下提醒时执行下面一句命令 You must install or update .NET to run this application.
 export DOTNET_ROLL_FORWARD=Major
-# 生成默认的包，不含cuda，包含cuda的完整包见后面
+
 dotnet deb -c Release -r linux-x64
 dotnet deb -c Release -r linux-arm64
 ```
-产物：`bin/Release/net10.0/linux-x64/tinypod.0.1.0.linux-x64.deb`（39 MB）
 
-**带 CUDA 后端的包**（仅限于NVIDIA显卡的用户）：
-linux-x64
-```bash
-dotnet msbuild /t:CreateDeb /p:RuntimeIdentifier=linux-x64 /p:TargetFramework=net10.0 \
-  /p:Configuration=Release "/p:WhisperBackends=cpu%3Bnoavx%3Bvulkan%3Bopenvino%3Bcuda"
-```
-linux-arm64
-```bash
-dotnet msbuild /t:CreateDeb /p:RuntimeIdentifier=linux-arm64 /p:TargetFramework=net10.0 \
-  /p:Configuration=Release "/p:WhisperBackends=cpu%3Bnoavx%3Bvulkan%3Bopenvino%3Bcuda"
-```
+产物：
+- `bin/Release/net10.0/linux-x64/tinypod.0.4.2.linux-x64.deb`（约 261 MB，含 CUDA 12 / CUDA 13 后端）
+- `bin/Release/net10.0/linux-arm64/tinypod.0.4.2.linux-arm64.deb`（约 30 MB，arm64 没有 CUDA 后端）
 
 ---
 ## 数据存储路径

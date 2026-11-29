@@ -194,6 +194,17 @@ public sealed partial class BatchEpisodeViewModel : ObservableObject
         OnPropertyChanged(nameof(IsStatusDanger));
     }
 
+    /// <summary>
+    /// Puts the length that was measured from the file into the row. The files whose
+    /// episode left the feed have no length from the feed, and the feed's length is
+    /// an estimate anyway.
+    /// </summary>
+    public void SetDuration(TimeSpan duration)
+    {
+        Episode.MeasuredDuration = duration;
+        OnPropertyChanged(nameof(DurationText));
+    }
+
     /// <summary>Reads the state of the episode from the model again.</summary>
     public void Reload()
     {

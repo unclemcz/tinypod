@@ -20,7 +20,7 @@
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
 
     <!-- What is written into the control file of the deb. -->
-    <Version>0.4.1</Version>
+    <Version>0.4.5</Version>
 
     <!-- The version as the About section of the settings page shows it: the
          Version above, or the date of the build when the project sets none.
@@ -63,31 +63,24 @@
     WhisperBackends says which backends are wanted: cpu (always there), cuda (the
     CUDA build of whisper.cpp, the big one), vulkan, openvino, noavx and coreml.
 
-    A local build — dotnet build, dotnet run — gets all of them. It names no
-    runtime identifier, and it runs on the machine of the developer: the CUDA
-    build is what makes the transcription fast on a machine with an NVIDIA card,
-    and it is of no use when the app does not carry it (WhisperRuntime.HasCudaBackend
-    looks for it in runtimes/cuda/<rid>).
+    Every build carries all of them — dotnet build, dotnet run, dotnet publish -r
+    and the deb alike. There is one package for every machine: the CUDA build is
+    what makes the transcription fast on a machine with an NVIDIA card
+    (WhisperRuntime.HasCudaBackend looks for it in runtimes/cuda/<rid>), and a
+    machine without one simply falls back to the CPU build. The package is about
+    700 MB bigger on Linux x64 because of it.
 
-    A build for a package names the platform it is built for — the deb and the
-    self-contained publishes of the README — and keeps the smaller set: the CUDA
-    build is 700 MB on Linux x64 (1.4 GB with the one of Windows) and the package
-    would be five times bigger with it. The package with CUDA is built with
-
-      dotnet msbuild /t:CreateDeb /p:RuntimeIdentifier=linux-x64 /p:TargetFramework=net10.0 \
-        /p:Configuration=Release "/p:WhisperBackends=cpu%3Bnoavx%3Bvulkan%3Bopenvino%3Bcuda"
+    A build that has to be small can still narrow the set from the command line,
+    for instance "-p:WhisperBackends=cpu%3Bnoavx": the packages of the backends
+    that are left out are then simply not copied.
 
     On macOS the CoreML backend is the one that matters — the Metal build is a
-    part of the CPU folder — so it is in both sets there. The backends that do
-    not exist for the platform (there is no CUDA build for macOS) contribute
-    nothing: the packages of the other platforms are not there to be copied.
+    part of the CPU folder — so it is in the list. The backends that do not exist
+    for the platform (there is no CUDA build for macOS) contribute nothing: the
+    packages of the other platforms are not there to be copied.
   -->
   <PropertyGroup>
-    <WhisperLocalBackends Condition="'$(WhisperLocalBackends)' == ''">cpu;noavx;vulkan;openvino;cuda;coreml</WhisperLocalBackends>
-    <WhisperPackageBackends Condition="'$(WhisperPackageBackends)' == ''">cpu;noavx;vulkan;openvino;coreml</WhisperPackageBackends>
-
-    <WhisperBackends Condition="'$(WhisperBackends)' == '' AND '$(RuntimeIdentifier)' == ''">$(WhisperLocalBackends)</WhisperBackends>
-    <WhisperBackends Condition="'$(WhisperBackends)' == ''">$(WhisperPackageBackends)</WhisperBackends>
+    <WhisperBackends Condition="'$(WhisperBackends)' == ''">cpu;noavx;vulkan;openvino;cuda;coreml</WhisperBackends>
   </PropertyGroup>
 
   <ItemGroup>

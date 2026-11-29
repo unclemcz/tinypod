@@ -1,8 +1,10 @@
 using System.Linq;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Media.TextFormatting;
 using Avalonia.VisualTree;
 
 namespace tinypod.Views;
@@ -38,9 +40,15 @@ internal static class WordPicker
 
         var presenter = block.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault();
         var layout = presenter?.TextLayout;
-        var text = block.Text ?? string.Empty;
 
-        if (presenter is null || layout is null || text.Length == 0)
+        if (presenter is null || layout is null)
+        {
+            return string.Empty;
+        }
+
+        var text = TextOf(block, layout);
+
+        if (text.Length == 0)
         {
             return string.Empty;
         }
@@ -49,6 +57,35 @@ internal static class WordPicker
         var hit = layout.HitTestPoint(e.GetPosition(presenter));
 
         return WordAt(text, hit.TextPosition, hit.IsTrailing);
+    }
+
+    /// <summary>
+    /// The text the layout was made of.
+    ///
+    /// A block whose content is a set of inlines — the notes of an episode, which
+    /// carry bold, italics and line breaks — has no <see cref="TextBlock.Text"/>:
+    /// the runs of the layout are the text, in the order the hit test counts them.
+    /// </summary>
+    private static string TextOf(SelectableTextBlock block, TextLayout layout)
+    {
+        var text = block.Text;
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            return text;
+        }
+
+        var builder = new StringBuilder();
+
+        foreach (var line in layout.TextLines)
+        {
+            foreach (var run in line.TextRuns)
+            {
+                builder.Append(run.Text);
+            }
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>

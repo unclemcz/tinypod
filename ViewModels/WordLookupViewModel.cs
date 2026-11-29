@@ -46,7 +46,11 @@ public sealed partial class WordLookupViewModel : ObservableObject
 
         // The reason of a failure is shown as it arrives; it is put together again
         // when the language changes.
-        LocalizationService.LanguageChanged += (_, _) => OnPropertyChanged(nameof(ErrorText));
+        LocalizationService.LanguageChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(ErrorText));
+            OnPropertyChanged(nameof(ProxyHint));
+        };
     }
 
     /// <summary>True while the card is shown.</summary>
@@ -78,6 +82,24 @@ public sealed partial class WordLookupViewModel : ObservableObject
     public string ErrorText => HasError
         ? LocalizationService.Format("L.Dictionary.Failed", _errorDetail)
         : string.Empty;
+
+    /// <summary>
+    /// Whether a proxy is in the way, shown under the reason of a failure. A proxy
+    /// that cannot reach the dictionary is a common cause of an SSL error, so the
+    /// state of the network setting is what tells the user where to look. A lookup
+    /// that works says nothing about the proxy.
+    /// </summary>
+    public string ProxyHint => HasError ? ProxySettingText() : string.Empty;
+
+    /// <summary>The proxy of the network settings, written out for the card.</summary>
+    private static string ProxySettingText() => HttpClientProvider.ProxyMode switch
+    {
+        ProxyMode.System => LocalizationService.Translate("L.Dictionary.ProxySystem"),
+        ProxyMode.Custom => LocalizationService.Format(
+            "L.Dictionary.ProxyCustom",
+            $"{HttpClientProvider.ProxyHost}:{HttpClientProvider.ProxyPort}"),
+        _ => LocalizationService.Translate("L.Dictionary.ProxyNone"),
+    };
 
     /// <summary>
     /// Looks a word up and shows the answer. A lookup that is still on its way is
@@ -207,6 +229,7 @@ public sealed partial class WordLookupViewModel : ObservableObject
         _errorDetail = detail;
         OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(ProxyHint));
     }
 
     private void Cache(string word, IReadOnlyList<DictionaryEntry> entries)
