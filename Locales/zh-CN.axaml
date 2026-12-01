@@ -4,6 +4,7 @@
     <x:String x:Key="L.About.CheckNow">立即检查</x:String>
     <x:String x:Key="L.About.CheckUpdates">检查更新</x:String>
     <x:String x:Key="L.About.License">开源许可</x:String>
+    <x:String x:Key="L.About.Project">项目地址</x:String>
     <x:String x:Key="L.About.Version">版本</x:String>
     <x:String x:Key="L.About.VersionValue">tinypod 0.1.0（预览版）</x:String>
     <x:String x:Key="L.Category.Business">商业</x:String>

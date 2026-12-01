@@ -10,8 +10,7 @@
 ---
 ## 演示视频
 <p align="center">
-  <video src="ReadMeImages/Kooha-2026-12-01-15-15-57.mp4" width="880" height="500" controls>
-  </video>
+  <img src="ReadMeImages/Kooha-2026-12-01-15-15-57.gif" alt="tinypod 功能演示" width="880">
 
 <br>
 播放支持键盘操作，空格键-播放/暂停，左右方向键-快退/进30秒

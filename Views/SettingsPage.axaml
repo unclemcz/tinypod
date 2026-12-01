@@ -361,6 +361,13 @@
                                 <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
                                     <TextBlock Text="MIT License" Classes="muted"/>
                                 </StackPanel>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource L.About.Project}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"/>
+                                <HyperlinkButton Grid.Row="2" Grid.Column="1"
+                                                 Content="github.com/unclemcz/tinypod"
+                                                 NavigateUri="https://github.com/unclemcz/tinypod"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                 Margin="0,10,0,0"/>
                             </Grid>
                         </StackPanel>
                     </Border>

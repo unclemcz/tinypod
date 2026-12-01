@@ -4,6 +4,7 @@
     <x:String x:Key="L.About.CheckNow">Check now</x:String>
     <x:String x:Key="L.About.CheckUpdates">Check for updates</x:String>
     <x:String x:Key="L.About.License">Open-source licence</x:String>
+    <x:String x:Key="L.About.Project">Project page</x:String>
     <x:String x:Key="L.About.Version">Version</x:String>
     <x:String x:Key="L.About.VersionValue">tinypod 0.1.0 (preview)</x:String>
     <x:String x:Key="L.Category.Business">Business</x:String>
