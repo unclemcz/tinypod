@@ -198,10 +198,6 @@
     <x:String x:Key="L.Settings.TranscriptionHint">Turn podcast audio into timestamped text with Whisper</x:String>
     <x:String x:Key="L.Settings.Translation">Translation</x:String>
     <x:String x:Key="L.Settings.TranslationHint">Send the transcript to a translation API and render it in your target language</x:String>
-    <x:String x:Key="L.Sidebar.HoursValue">12.4 h</x:String>
-    <x:String x:Key="L.Sidebar.Pending">Awaiting transcription</x:String>
-    <x:String x:Key="L.Sidebar.Podcasts">Subscribed podcasts</x:String>
-    <x:String x:Key="L.Sidebar.TranslatedHours">Translated this month</x:String>
     <x:String x:Key="L.Status.Done">Done</x:String>
     <x:String x:Key="L.Status.NotDownloaded">Not downloaded</x:String>
     <x:String x:Key="L.Status.NotStarted">Not started</x:String>

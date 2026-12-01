@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="using:tinypod"
+        xmlns:services="using:tinypod.Services"
         xmlns:vm="using:tinypod.ViewModels"
         mc:Ignorable="d" d:DesignWidth="1240" d:DesignHeight="800"
         x:Class="tinypod.MainWindow"
@@ -85,22 +86,12 @@
                         </ToggleButton>
                     </StackPanel>
 
-                    <!-- Footer stats -->
+                    <!-- Footer: app version -->
                     <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,12">
-                        <StackPanel Spacing="6">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Sidebar.Podcasts}" Classes="meta"/>
-                                <TextBlock Grid.Column="1" Text="{Binding SubscriptionsViewModel.PodcastCount}" Classes="meta" FontWeight="SemiBold"/>
-                            </Grid>
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Sidebar.Pending}" Classes="meta"/>
-                                <TextBlock Grid.Column="1" Text="8" Classes="meta" FontWeight="SemiBold"/>
-                            </Grid>
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Sidebar.TranslatedHours}" Classes="meta"/>
-                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Sidebar.HoursValue}" Classes="meta" FontWeight="SemiBold"/>
-                            </Grid>
-                        </StackPanel>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="{DynamicResource L.About.Version}" Classes="meta"/>
+                            <TextBlock Grid.Column="1" Text="{x:Static services:AppVersion.Text}" Classes="meta" FontWeight="SemiBold"/>
+                        </Grid>
                     </Border>
                 </Grid>
             </Border>

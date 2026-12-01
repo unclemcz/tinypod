@@ -4,12 +4,15 @@
 
 **当前只在Ubuntu2604下开发测试，默认提供linux-x64.deb包，其他平台请自行编译。**
 
+> **运行依赖**：播放单集需要机器上装有 ffplay，语音转写需要 ffmpeg。安装方式见下文「外部依赖（ffmpeg）」。
+
 
 ---
 ## 演示视频
 <p align="center">
-  <video src="ReadMeImages/Kooha-2026-11-11-14-37-57.mp4" width="880" height="500" controls>
-</video>
+  <video src="ReadMeImages/Kooha-2026-12-01-15-15-57.mp4" width="880" height="500" controls>
+  </video>
+
 <br>
 播放支持键盘操作，空格键-播放/暂停，左右方向键-快退/进30秒
 </p>
@@ -66,6 +69,63 @@
 
 ---
 
+## 外部依赖（ffmpeg）
+
+tinypod 本身**不包含播放器，也不包含音频处理工具**，运行时依赖机器上安装的 **ffmpeg**（它同时提供 `ffplay`）：
+
+| 功能 | 需要的程序 | 说明 |
+|---|---|---|
+| 播放单集 | `ffplay`（优先）、`mpv`、`vlc` | 任意一个在 PATH 上即可播放；`ffplay` 和 `mpv` 会上报播放位置，进度条更准确 |
+| 语音转写 | `ffmpeg` | 必备 |
+
+- `apt install ./tinypod.deb` 会自动安装（`ffplay` 也在 ffmpeg 包里）；自行编译或其它平台请按下面的方式安装。
+- 应用只认 PATH。仅通过 Flatpak 安装的播放器不会出现在 PATH 中，应用找不到。
+
+### Ubuntu / Debian 
+
+```bash
+sudo apt update
+sudo apt install ffmpeg
+```
+
+Ubuntu 桌面版通常已经预装（可用 `ffplay -version` 确认）。
+
+### 其它 Linux
+
+用发行版自己的包管理器安装 `ffmpeg` 即可。
+
+### Windows
+
+Windows **不自带 ffmpeg**，需要手动安装。任选一种方式：
+
+```powershell
+# winget
+winget install Gyan.FFmpeg
+
+# Chocolatey
+choco install ffmpeg
+
+# Scoop
+scoop install ffmpeg
+```
+
+也可以从 [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) 或 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases) 下载压缩包，解压后把其中的 `bin` 目录加入 PATH。
+
+安装后**新开一个命令行窗口**验证：
+
+```powershell
+where ffplay
+ffplay -version
+```
+
+### macOS
+
+```bash
+brew install ffmpeg
+```
+
+---
+
 ## 构建与运行
 
 ```bash
@@ -74,7 +134,7 @@ dotnet build -c Release # 发布版
 dotnet run              # 运行
 ```
 
-> **所有构建都包含 CUDA**：`dotnet build`、`dotnet run`、`dotnet publish -r …` 和 `dotnet deb` 的产物都带着 Whisper 的全部后端（`cpu;noavx;vulkan;openvino;cuda;coreml`）。有 NVIDIA 显卡和 CUDA 运行时（驱动不够，还要 `libcudart`）的机器直接就能用上显卡，没有显卡的机器自动回退到 CPU 后端。
+> **所有构建都包含 CUDA**：`dotnet build`、`dotnet run`、`dotnet publish -r …` 和 `dotnet deb` 的产物都带着 Whisper 的全部后端（`cpu;noavx;vulkan;openvino;cuda;coreml`）。有 NVIDIA 显卡和 CUDA 运行时的机器直接就能用上显卡，没有显卡的机器自动回退到 CPU 后端。
 
 > **关于 NuGet 源**：`nuget.config` 把包源固定成了华为云镜像，国内拉包快很多。想用官方 nuget.org 或别的镜像，把那个 `<add key="huaweicloud" .../>` 换掉即可。
 
@@ -121,9 +181,14 @@ dotnet deb -c Release -r linux-arm64
 ```
 
 产物：
-- `bin/Release/net10.0/linux-x64/tinypod.0.4.2.linux-x64.deb`（约 261 MB，含 CUDA 12 / CUDA 13 后端）
-- `bin/Release/net10.0/linux-arm64/tinypod.0.4.2.linux-arm64.deb`（约 30 MB，arm64 没有 CUDA 后端）
+- `bin/Release/net10.0/linux-x64/tinypod.*.*.*.linux-x64.deb`（约 261 MB，含 CUDA 12 / CUDA 13 后端）
+- `bin/Release/net10.0/linux-arm64/tinypod.*.*.*.linux-arm64.deb`（约 30 MB，arm64 没有 CUDA 后端）
 
+---
+## 打包为dmg
+待补充
+## 打包为exe
+待补充
 ---
 ## 数据存储路径
 

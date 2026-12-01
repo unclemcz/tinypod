@@ -198,10 +198,6 @@
     <x:String x:Key="L.Settings.TranscriptionHint">使用 Whisper 将播客音频转换为带时间戳的文字</x:String>
     <x:String x:Key="L.Settings.Translation">翻译</x:String>
     <x:String x:Key="L.Settings.TranslationHint">接入翻译 API，把转写文字翻译成目标语言</x:String>
-    <x:String x:Key="L.Sidebar.HoursValue">12.4 小时</x:String>
-    <x:String x:Key="L.Sidebar.Pending">待转写单集</x:String>
-    <x:String x:Key="L.Sidebar.Podcasts">已订阅播客</x:String>
-    <x:String x:Key="L.Sidebar.TranslatedHours">本月翻译时长</x:String>
     <x:String x:Key="L.Status.Done">已完成</x:String>
     <x:String x:Key="L.Status.NotDownloaded">未下载</x:String>
     <x:String x:Key="L.Status.NotStarted">未开始</x:String>
