@@ -1,5 +1,6 @@
 using System;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using tinypod.Models;
 using tinypod.Services;
 
@@ -8,9 +9,14 @@ namespace tinypod.ViewModels;
 /// <summary>One piece of a transcript: a sentence with its place in the audio.</summary>
 public sealed partial class TranscriptSegmentViewModel : ObservableObject
 {
-    public TranscriptSegmentViewModel(TranscriptSegment model)
+    private readonly Action<TranscriptSegmentViewModel>? _play;
+
+    public TranscriptSegmentViewModel(
+        TranscriptSegment model,
+        Action<TranscriptSegmentViewModel>? play = null)
     {
         Model = model;
+        _play = play;
     }
 
     /// <summary>The segment this row shows.</summary>
@@ -18,6 +24,14 @@ public sealed partial class TranscriptSegmentViewModel : ObservableObject
 
     /// <summary>Where the segment starts, e.g. "01:23".</summary>
     public string StartText => PlayerViewModel.Format(Model.Start);
+
+    /// <summary>
+    /// Plays the audio from the start of this piece. The time in front of it is
+    /// the button that calls this: a click there moves the playback to the line
+    /// it stands next to.
+    /// </summary>
+    [RelayCommand]
+    private void Play() => _play?.Invoke(this);
 
     /// <summary>The text as it was spoken.</summary>
     public string Text => Model.Text;

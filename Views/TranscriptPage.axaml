@@ -129,6 +129,12 @@
                 <CheckBox Content="{DynamicResource L.Transcript.AutoScroll}"
                           IsChecked="{Binding AutoScroll, Mode=TwoWay}" Classes="meta"
                           VerticalAlignment="Center"/>
+
+                <!-- The line that is spoken is repeated until the box is unticked. -->
+                <CheckBox Content="{DynamicResource L.Transcript.LoopCurrent}"
+                          IsChecked="{Binding IsLoopCurrent, Mode=TwoWay}"
+                          IsEnabled="{Binding CanLoopCurrent}" Classes="meta"
+                          VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
 
@@ -166,8 +172,14 @@
                                     <DataTemplate x:DataType="vm:TranscriptSegmentViewModel">
                                         <Border Classes="row" Padding="10,8" Classes.selected="{Binding IsCurrent}">
                                             <Grid ColumnDefinitions="Auto,*">
-                                                <TextBlock Grid.Column="0" Text="{Binding StartText}" Classes="faint" Width="42" VerticalAlignment="Top"
-                                                           FontSize="{Binding MetaFontSize}"/>
+                                                <!-- The time plays the audio from there: a
+                                                     click on it moves the playback to the
+                                                     line it stands next to. -->
+                                                <Button Grid.Column="0" Classes="timeSeek" Command="{Binding PlayCommand}"
+                                                        Width="42" VerticalAlignment="Top">
+                                                    <TextBlock Text="{Binding StartText}" Classes="faint"
+                                                               FontSize="{Binding MetaFontSize}"/>
+                                                </Button>
                                                 <!-- The original text can be selected, so a word can
                                                      be looked up in the dictionary — see WordPicker
                                                      and the card at the bottom of the page. -->
@@ -208,8 +220,14 @@
                                     <DataTemplate x:DataType="vm:TranscriptSegmentViewModel">
                                         <Border Classes="row" Padding="10,8" Classes.selected="{Binding IsCurrent}">
                                             <Grid ColumnDefinitions="Auto,*">
-                                                <TextBlock Grid.Column="0" Text="{Binding StartText}" Classes="faint" Width="42" VerticalAlignment="Top"
-                                                           FontSize="{Binding MetaFontSize}"/>
+                                                <!-- The time plays the audio from there: a
+                                                     click on it moves the playback to the
+                                                     line it stands next to. -->
+                                                <Button Grid.Column="0" Classes="timeSeek" Command="{Binding PlayCommand}"
+                                                        Width="42" VerticalAlignment="Top">
+                                                    <TextBlock Text="{Binding StartText}" Classes="faint"
+                                                               FontSize="{Binding MetaFontSize}"/>
+                                                </Button>
                                                 <TextBlock Grid.Column="1" Text="{Binding Translation}"
                                                            FontSize="{Binding FontSize}" TextWrapping="Wrap" LineHeight="{Binding LineHeight}"/>
                                             </Grid>

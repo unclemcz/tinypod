@@ -335,6 +335,7 @@
     <x:String x:Key="L.Transcript.OriginalColumn">原文 · {0}</x:String>
     <x:String x:Key="L.Transcript.OriginalLanguage">原文语言：</x:String>
     <x:String x:Key="L.Transcript.AudioCleaned">音频已清理</x:String>
+    <x:String x:Key="L.Transcript.PlayNoAudio">音频已被清理，无法播放。</x:String>
     <x:String x:Key="L.Transcript.SegmentCount">共 {0} 段</x:String>
     <x:String x:Key="L.Transcript.SelectEpisode">选择要转写的节目</x:String>
     <x:String x:Key="L.Transcript.ServiceInfo">翻译服务：{0}</x:String>
@@ -351,6 +352,7 @@
     <x:String x:Key="L.Transcript.Translation">译文</x:String>
     <x:String x:Key="L.Transcript.TranslationColumn">译文 · {0}</x:String>
     <x:String x:Key="L.Transcript.AutoScroll">跟随播放滚动</x:String>
+    <x:String x:Key="L.Transcript.LoopCurrent">当前字幕循环</x:String>
     <x:String x:Key="L.Transcript.SelectPodcast">选择播客</x:String>
     <x:String x:Key="L.Transcript.EpisodeCount">{0} 集</x:String>
     <x:String x:Key="L.Transcript.Shownotes">导语</x:String>

@@ -450,6 +450,17 @@ public sealed class AudioPlayerService : IDisposable
 
         lock (_gate)
         {
+            // ffplay starts a seek a hair before the point it was sent to (29.98
+            // after a seek to 30 s), and the position would be read as having gone
+            // backwards for a moment: the transcript page marks the segment before
+            // the one that was picked and scrolls its panes there, then back — a
+            // visible flash on every click on a time. The player has not gone back:
+            // the point it was sent to is the floor.
+            if (absolute < _startOffset)
+            {
+                absolute = _startOffset;
+            }
+
             _reported = absolute;
         }
 

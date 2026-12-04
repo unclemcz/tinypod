@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using tinypod.ViewModels;
 
@@ -89,6 +91,33 @@ public partial class TranscriptPage : UserControl
 
     /// <summary>True while the page is not on screen: nothing it does is the user's.</summary>
     private bool _detached;
+
+    /// <summary>How long a pane takes to glide to a line of the transcript.</summary>
+    private static readonly TimeSpan ScrollDuration = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The panes that are on their way to an offset, and where each started.</summary>
+    private readonly Dictionary<ScrollViewer, ScrollAnimation> _scrollAnimations = new();
+
+    /// <summary>Moves the panes of a scroll of the page, one frame at a time.</summary>
+    private DispatcherTimer? _scrollTimer;
+
+    /// <summary>One pane on its way to an offset: where it started, where it goes.</summary>
+    private sealed class ScrollAnimation
+    {
+        public ScrollAnimation(double from, double to, long startedAt)
+        {
+            From = from;
+            To = to;
+            StartedAt = startedAt;
+        }
+
+        public double From { get; }
+
+        public double To { get; }
+
+        /// <summary>The tick the glide started at, in <see cref="Environment.TickCount64"/>.</summary>
+        public long StartedAt { get; }
+    }
 
     /// <summary>Where the card of the word lookup stands: the place of the click.</summary>
     private Point _lookupAnchor;
@@ -221,6 +250,10 @@ public partial class TranscriptPage : UserControl
         // The page is being taken apart: a scroll of that moment is not the user's
         // and must not take the follow of the playback away while the page is gone.
         _detached = true;
+
+        // A glide of the panes belongs to the page: it does not go on when the
+        // page is taken apart.
+        StopScrollAnimations();
 
         // The card does not outlive the page it belongs to, and neither does the
         // question of the summary.
@@ -400,6 +433,7 @@ public partial class TranscriptPage : UserControl
         if (takenOver || !_viewModel.AutoScroll)
         {
             // The user is reading the pane on their own.
+            StopScrollAnimation(viewer);
             return null;
         }
 
@@ -407,6 +441,7 @@ public partial class TranscriptPage : UserControl
 
         if (index < 0)
         {
+            StopScrollAnimation(viewer);
             return null;
         }
 
@@ -415,6 +450,7 @@ public partial class TranscriptPage : UserControl
         if (viewport <= 0)
         {
             // The pane is not shown (it has no height yet).
+            StopScrollAnimation(viewer);
             return null;
         }
 
@@ -429,6 +465,7 @@ public partial class TranscriptPage : UserControl
             // forward seek stayed at the bottom of the pane, and the row below it
             // — the next segment — was outside the view again, so every step of
             // the playback found it unmade and left it at the bottom as well.
+            StopScrollAnimation(viewer);
             NotePageScroll();
             list.ScrollIntoView(index);
 
@@ -465,24 +502,14 @@ public partial class TranscriptPage : UserControl
         // virtualized list settles over the rows it made — so the scroll stays
         // the page's until that layout is done.
         offset = target;
-        NotePageScroll();
 
-        _pageScroll = true;
+        // The pane glides to the line instead of jumping there: the text moves
+        // with the speech, and the eye can follow it.
+        AnimateOffset(viewer, target);
 
-        try
-        {
-            viewer.Offset = new Vector(viewer.Offset.X, target);
-        }
-        finally
-        {
-            _pageScroll = false;
-        }
-
-        // The pane may have clamped the offset.
-        offset = viewer.Offset.Y;
-
-        // Where the line stands now.
-        return position.Value.Y - (viewer.Offset.Y - before);
+        // Where the line will stand once the pane is there, seen from the pane:
+        // the height the line of the other pane is put at.
+        return position.Value.Y - (target - before);
     }
 
     /// <summary>
@@ -491,6 +518,129 @@ public partial class TranscriptPage : UserControl
     /// </summary>
     private void NotePageScroll() =>
         _pageScrollUntil = Environment.TickCount64 + PageScrollGrace;
+
+    /// <summary>
+    /// Glides a pane to an offset over a short stretch of time, so the text moves
+    /// on with the speech instead of jumping from line to line.
+    ///
+    /// Every frame is set as the page's own scroll (see <see cref="SetPaneOffset"/>),
+    /// so none of them is taken for a scroll of the user. A request that comes
+    /// while a glide is running — the playback has moved on to the next line —
+    /// replaces it, and the pane goes on from where it stands at that moment.
+    /// </summary>
+    private void AnimateOffset(ScrollViewer viewer, double target)
+    {
+        var from = viewer.Offset.Y;
+
+        if (Math.Abs(target - from) < 0.5)
+        {
+            StopScrollAnimation(viewer);
+            SetPaneOffset(viewer, target);
+            return;
+        }
+
+        _scrollAnimations[viewer] = new ScrollAnimation(from, target, Environment.TickCount64);
+
+        if (_scrollTimer is null)
+        {
+            _scrollTimer = new DispatcherTimer(DispatcherPriority.Render)
+            {
+                Interval = TimeSpan.FromMilliseconds(15),
+            };
+
+            _scrollTimer.Tick += OnScrollAnimationTick;
+        }
+
+        if (!_scrollTimer.IsEnabled)
+        {
+            _scrollTimer.Start();
+        }
+    }
+
+    /// <summary>Leaves the pane where it stands: the page does not move it any more.</summary>
+    private void StopScrollAnimation(ScrollViewer viewer) => _scrollAnimations.Remove(viewer);
+
+    /// <summary>Leaves both panes where they stand.</summary>
+    private void StopScrollAnimations()
+    {
+        _scrollAnimations.Clear();
+        _scrollTimer?.Stop();
+    }
+
+    /// <summary>Moves every pane on its way one frame closer to where it goes.</summary>
+    private void OnScrollAnimationTick(object? sender, EventArgs e)
+    {
+        if (_scrollAnimations.Count == 0)
+        {
+            _scrollTimer?.Stop();
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        var done = new List<ScrollViewer>(2);
+
+        foreach (var (viewer, animation) in _scrollAnimations.ToList())
+        {
+            var progress = (now - animation.StartedAt) / ScrollDuration.TotalMilliseconds;
+
+            if (progress >= 1)
+            {
+                done.Add(viewer);
+                continue;
+            }
+
+            // Ease out: the pane leaves quickly and settles on the line, which
+            // reads as the text coming to a stop with the speech.
+            var eased = 1 - Math.Pow(1 - progress, 3);
+            SetPaneOffset(viewer, animation.From + (animation.To - animation.From) * eased);
+        }
+
+        foreach (var viewer in done)
+        {
+            var target = _scrollAnimations[viewer].To;
+            _scrollAnimations.Remove(viewer);
+            SetPaneOffset(viewer, target);
+        }
+
+        if (_scrollAnimations.Count == 0)
+        {
+            _scrollTimer?.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Puts a pane at an offset as the page's own scroll: the flag says so, and
+    /// the place is kept as the one a scroll of the user is compared against.
+    /// </summary>
+    private void SetPaneOffset(ScrollViewer viewer, double offset)
+    {
+        NotePageScroll();
+        _pageScroll = true;
+
+        try
+        {
+            viewer.Offset = new Vector(viewer.Offset.X, offset);
+        }
+        finally
+        {
+            _pageScroll = false;
+        }
+
+        RememberPaneOffset(viewer, viewer.Offset.Y);
+    }
+
+    /// <summary>Keeps the place the page put a pane at, for the comparison of the user's scroll.</summary>
+    private void RememberPaneOffset(ScrollViewer viewer, double offset)
+    {
+        if (ReferenceEquals(viewer, OriginalScroll))
+        {
+            _originalOffset = offset;
+        }
+        else if (ReferenceEquals(viewer, TranslationScroll))
+        {
+            _translationOffset = offset;
+        }
+    }
 
     /// <summary>
     /// Finishes a scroll once the layout has made the row it goes to.
@@ -604,6 +754,10 @@ public partial class TranscriptPage : UserControl
 
         // At the end of the transcript the playback takes the pane back.
         takenOver = viewer.Offset.Y < viewer.ScrollBarMaximum.Y - 1;
+
+        // The user has the pane: a glide the page was still making is left off
+        // where it stands, and the panes stay where the user puts them.
+        StopScrollAnimations();
 
         // The user has taken a pane over: the follow of the playback is put off
         // with it, so that the checkbox says what happens.

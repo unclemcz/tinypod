@@ -202,6 +202,48 @@ public sealed partial class TranscriptViewModel : ObservableObject
     [ObservableProperty]
     private bool _autoScroll = true;
 
+    /// <summary>
+    /// True when the line that is heard is repeated: the playback goes back to
+    /// the start of the line every time it reaches the end of it.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isLoopCurrent;
+
+    /// <summary>The line the loop repeats, or null when the loop is off.</summary>
+    private TranscriptSegmentViewModel? _loopSegment;
+
+    /// <summary>
+    /// True when the current line can be repeated: the transcript is there and
+    /// the audio of the episode is still on the disk.
+    /// </summary>
+    public bool CanLoopCurrent => HasSegments && HasAudio;
+
+    /// <summary>
+    /// The loop was put on: the line that is heard now is the one it repeats.
+    ///
+    /// A position that is already past the end of that line — a pause between
+    /// two lines, or the very end of it — starts the line again right away.
+    /// Nothing is started while the playback is stopped or paused: the loop
+    /// waits for the audio to go on.
+    /// </summary>
+    partial void OnIsLoopCurrentChanged(bool value)
+    {
+        if (!value)
+        {
+            _loopSegment = null;
+            return;
+        }
+
+        _loopSegment = SegmentAt(_player.Position);
+
+        if (_player.IsPlaying && _loopSegment is { } loop &&
+            loop.Model.End > loop.Model.Start &&
+            _player.Position >= loop.Model.End)
+        {
+            PlaySegment(loop);
+        }
+    }
+
     /// <summary>True while the transcript is being written or translated.</summary>
     [ObservableProperty]
     private bool _isBusy;
@@ -772,6 +814,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         OnPropertyChanged(nameof(HeaderTitle));
         OnPropertyChanged(nameof(HeaderMeta));
         OnPropertyChanged(nameof(HasSegments));
+        OnPropertyChanged(nameof(CanLoopCurrent));
         OnPropertyChanged(nameof(CanTranscribe));
         OnPropertyChanged(nameof(CanTranslate));
         OnPropertyChanged(nameof(CanSummarize));
@@ -1128,13 +1171,45 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
     /// <summary>
     /// Marks the segment the playback is at and asks the panes to follow it.
+    ///
+    /// The loop of the current line is kept here as well: the playback of the
+    /// line is over when its end is reached, and the audio goes back to the
+    /// beginning of it. The line stays the one that is marked — the playback
+    /// never really entered the line after it — and the panes stay where they
+    /// are.
     /// </summary>
     private void UpdateCurrentSegment()
     {
+        // The loop is told about the end of the line by the playback itself,
+        // not by the position the seek bar shows: a drag that passes the end
+        // would restart the line before the drag is over.
+        if (IsLoopCurrent && _loopSegment is { } loop &&
+            loop.Model.End > loop.Model.Start &&
+            _player.CurrentEpisode is { } playing && IsSameEpisode(playing, SelectedEpisode) &&
+            _player.Position >= loop.Model.End)
+        {
+            PlaySegment(loop);
+
+            // The audio could not be started: there is nothing to repeat.
+            if (!_player.IsPlaying)
+            {
+                IsLoopCurrent = false;
+            }
+
+            return;
+        }
+
         var segment = SegmentAt(_player.DisplayPosition);
 
         if (ReferenceEquals(segment, _currentSegment))
         {
+            // The list was made again and the loop has no line yet: the one the
+            // playback is in is the line it repeats from now on.
+            if (IsLoopCurrent && _loopSegment is null)
+            {
+                _loopSegment = segment;
+            }
+
             return;
         }
 
@@ -1148,6 +1223,11 @@ public sealed partial class TranscriptViewModel : ObservableObject
         if (segment is not null)
         {
             segment.IsCurrent = true;
+
+            if (IsLoopCurrent && _loopSegment is null)
+            {
+                _loopSegment = segment;
+            }
         }
 
         if (segment is not null && AutoScroll)
@@ -1182,6 +1262,54 @@ public sealed partial class TranscriptViewModel : ObservableObject
     private static bool IsSameEpisode(PodcastEpisode episode, TranscriptEpisodeViewModel? row) =>
         row is not null && SameEpisode(row.Model, episode);
 
+    /// <summary>
+    /// Plays the audio from the start of a line of the transcript — the time in
+    /// front of it was clicked.
+    ///
+    /// The episode that is shown is the one the player bar holds, so a click
+    /// moves the playback that belongs to the text. A bar that holds another
+    /// episode is handed the shown one first: the line was clicked next to a
+    /// text, and it is that text that should be heard. Nothing happens when the
+    /// audio of the episode is not on the disk — the page lists the transcripts
+    /// whose audio was cleaned away as well — and the status bar says so.
+    /// </summary>
+    public void PlaySegment(TranscriptSegmentViewModel segment)
+    {
+        if (SelectedEpisode is not { } row)
+        {
+            return;
+        }
+
+        if (!HasAudio)
+        {
+            StatusMessage = LocalizationService.Translate("L.Transcript.PlayNoAudio");
+            return;
+        }
+
+        // The line that was picked is the one the loop repeats: the click and
+        // the repeat must not fight over which line is heard.
+        if (IsLoopCurrent)
+        {
+            _loopSegment = segment;
+        }
+
+        // The bar has another episode, or none at all: the shown one is put into
+        // it, so the click does not move the playback of a text that is not on
+        // the screen.
+        if (_player.CurrentEpisode is not { } current || !SameEpisode(current, row.Model))
+        {
+            _player.LoadEpisode(
+                row.Model,
+                row.PodcastTitle,
+                row.PodcastId,
+                row.Model.MeasuredDuration ?? row.Model.Duration);
+        }
+
+        // The playback that is running is moved to the line; one that is paused
+        // or stopped is started at it. The player says why when it cannot play.
+        _player.PlayAt(segment.Model.Start);
+    }
+
     /// <summary>Raised when the playback moved on to another segment.</summary>
     public event EventHandler<TranscriptSegmentViewModel>? SegmentChanged;
 
@@ -1189,6 +1317,10 @@ public sealed partial class TranscriptViewModel : ObservableObject
     private void LoadSegments(TranscriptEpisodeViewModel? row)
     {
         Segments.Clear();
+
+        // The rows the loop was repeating are gone with the old list: the line
+        // the playback is in becomes the one it repeats once the rows are there.
+        _loopSegment = null;
 
         if (row is not null)
         {
@@ -1198,7 +1330,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
 
             foreach (var segment in _transcripts.Load(row.Model))
             {
-                var line = new TranscriptSegmentViewModel(segment);
+                var line = new TranscriptSegmentViewModel(segment, PlaySegment);
 
                 // The rows carry the size of the text, so they all look the same.
                 line.SetFontSize(FontSize);
@@ -1210,6 +1342,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasSegments));
+        OnPropertyChanged(nameof(CanLoopCurrent));
         OnPropertyChanged(nameof(CanTranslate));
         OnPropertyChanged(nameof(CanSummarize));
         OnPropertyChanged(nameof(ShowSummaryNoTranscript));

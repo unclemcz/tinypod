@@ -153,6 +153,13 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// </summary>
     public TimeSpan DisplayPosition => _isScrubbing ? _scrubPosition : _player.Position;
 
+    /// <summary>
+    /// The position of the playback itself, which is not the one the seek bar is
+    /// dragged to. The repeat of a line is told about the end of the line by it,
+    /// so a drag of the seek bar does not restart the line on its way past it.
+    /// </summary>
+    public TimeSpan Position => _player.Position;
+
     /// <summary>True while the seek bar is being dragged.</summary>
     public bool IsScrubbing => _isScrubbing;
 

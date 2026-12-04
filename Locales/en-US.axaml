@@ -335,6 +335,7 @@
     <x:String x:Key="L.Transcript.OriginalColumn">Original · {0}</x:String>
     <x:String x:Key="L.Transcript.OriginalLanguage">Language: </x:String>
     <x:String x:Key="L.Transcript.AudioCleaned">Audio cleaned up</x:String>
+    <x:String x:Key="L.Transcript.PlayNoAudio">The audio was cleaned up; it cannot be played.</x:String>
     <x:String x:Key="L.Transcript.SegmentCount">{0} segments</x:String>
     <x:String x:Key="L.Transcript.SelectEpisode">Pick an episode to transcribe</x:String>
     <x:String x:Key="L.Transcript.ServiceInfo">Translation: {0}</x:String>
@@ -351,6 +352,7 @@
     <x:String x:Key="L.Transcript.Translation">Translation</x:String>
     <x:String x:Key="L.Transcript.TranslationColumn">Translation · {0}</x:String>
     <x:String x:Key="L.Transcript.AutoScroll">Follow the playback</x:String>
+    <x:String x:Key="L.Transcript.LoopCurrent">Loop current line</x:String>
     <x:String x:Key="L.Transcript.SelectPodcast">Pick a podcast</x:String>
     <x:String x:Key="L.Transcript.EpisodeCount">{0} episodes</x:String>
     <x:String x:Key="L.Transcript.Shownotes">shownotes</x:String>
