@@ -7,26 +7,27 @@ using tinypod.Services;
 namespace tinypod.ViewModels;
 
 /// <summary>
-/// Drives the card that shows what the dictionary says about the word the user
-/// clicked in the original text of the transcript.
+/// Drives the card that shows what the lookup answers about the word the user
+/// clicked in the original text of the transcript. The source is the one the user
+/// picked — the dictionary API or the translation API (an AI model).
 ///
 /// A new lookup cancels the one that is still on its way, and a word that was looked
-/// up before is answered from the cache. The address of the dictionary is a setting;
-/// it is read by <see cref="DictionaryClient"/> for every request.
+/// up before is answered from the cache. The source and its configuration are read
+/// for every request; a change of either empties the cache.
 /// </summary>
 public sealed partial class WordLookupViewModel : ObservableObject
 {
     /// <summary>How many words the cache keeps before it is emptied.</summary>
     private const int CacheLimit = 256;
 
-    private readonly DictionaryClient _client;
+    private readonly WordLookupService _lookup;
 
     /// <summary>The answers of the words that were looked up before.</summary>
     private readonly Dictionary<string, IReadOnlyList<DictionaryEntry>> _cache =
         new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The address the cached answers came from.</summary>
-    private string _cacheEndpoint = string.Empty;
+    /// <summary>The source and configuration the cached answers came from.</summary>
+    private string _cacheKey = string.Empty;
 
     /// <summary>The lookup that is on its way, if one is.</summary>
     private CancellationTokenSource? _cancellation;
@@ -40,9 +41,9 @@ public sealed partial class WordLookupViewModel : ObservableObject
     /// <summary>Why the lookup failed, as the API or the network put it.</summary>
     private string _errorDetail = string.Empty;
 
-    public WordLookupViewModel(DictionaryClient client)
+    public WordLookupViewModel(WordLookupService lookup)
     {
-        _client = client;
+        _lookup = lookup;
 
         // The reason of a failure is shown as it arrives; it is put together again
         // when the language changes.
@@ -61,15 +62,15 @@ public sealed partial class WordLookupViewModel : ObservableObject
     [ObservableProperty]
     private string _word = string.Empty;
 
-    /// <summary>True while the dictionary is being asked.</summary>
+    /// <summary>True while the source is being asked.</summary>
     [ObservableProperty]
     private bool _isLoading;
 
-    /// <summary>True when the dictionary answered, but knows no such word.</summary>
+    /// <summary>True when the source answered, but has no entry for the word.</summary>
     [ObservableProperty]
     private bool _isNotFound;
 
-    /// <summary>The entries of the word, as the dictionary gave them.</summary>
+    /// <summary>The entries of the word, as the source gave them.</summary>
     public ObservableCollection<DictionaryEntry> Entries { get; } = new();
 
     /// <summary>True when the card has entries to show.</summary>
@@ -85,9 +86,9 @@ public sealed partial class WordLookupViewModel : ObservableObject
 
     /// <summary>
     /// Whether a proxy is in the way, shown under the reason of a failure. A proxy
-    /// that cannot reach the dictionary is a common cause of an SSL error, so the
-    /// state of the network setting is what tells the user where to look. A lookup
-    /// that works says nothing about the proxy.
+    /// that cannot reach the source is a common cause of an SSL error, so the state
+    /// of the network setting is what tells the user where to look. A lookup that
+    /// works says nothing about the proxy.
     /// </summary>
     public string ProxyHint => HasError ? ProxySettingText() : string.Empty;
 
@@ -130,11 +131,14 @@ public sealed partial class WordLookupViewModel : ObservableObject
 
         try
         {
-            // Another dictionary is another set of answers.
-            if (!string.Equals(_cacheEndpoint, SettingsService.DictionaryEndpoint, StringComparison.Ordinal))
+            // Another source, or another configuration of it, is another set of
+            // answers.
+            var cacheKey = _lookup.CacheKey;
+
+            if (!string.Equals(_cacheKey, cacheKey, StringComparison.Ordinal))
             {
                 _cache.Clear();
-                _cacheEndpoint = SettingsService.DictionaryEndpoint;
+                _cacheKey = cacheKey;
             }
 
             if (_cache.TryGetValue(query, out var cached))
@@ -143,7 +147,7 @@ public sealed partial class WordLookupViewModel : ObservableObject
                 return;
             }
 
-            var answer = await _client.LookupAsync(query, cancellation.Token);
+            var answer = await _lookup.LookupAsync(query, cancellation.Token);
 
             if (generation != _generation)
             {

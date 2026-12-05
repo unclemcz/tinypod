@@ -73,8 +73,8 @@ public sealed partial class TranscriptViewModel : ObservableObject
     public TranscriptSegmentViewModel? CurrentSegment => _currentSegment;
 
     /// <summary>
-    /// The word the user clicked in the original text, and what the dictionary says
-    /// about it. The page opens its card from this.
+    /// The word the user clicked in the original text, and what the chosen source
+    /// says about it. The page opens its card from this.
     /// </summary>
     public WordLookupViewModel Lookup { get; }
 
@@ -88,7 +88,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         TranscriptSummarizer summarizer,
         AudioConverter converter,
         PlayerViewModel player,
-        DictionaryClient dictionary)
+        WordLookupService lookup)
     {
         _service = service;
         _library = library;
@@ -99,7 +99,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
         _summarizer = summarizer;
         _converter = converter;
         _player = player;
-        Lookup = new WordLookupViewModel(dictionary);
+        Lookup = new WordLookupViewModel(lookup);
 
         // The playback moves on the thread of the player, but the panes live on the UI
         // thread.
@@ -1540,7 +1540,7 @@ public sealed partial class TranscriptViewModel : ObservableObject
             return;
         }
 
-        // The card of the dictionary belongs to the text that was on the screen.
+        // The card of the lookup belongs to the text that was on the screen.
         Lookup.Dismiss();
 
         // A summary that is there is shown; an episode without a transcript has

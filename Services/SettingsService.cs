@@ -70,6 +70,13 @@ public static class SettingsService
     public const string DefaultDictionaryEndpoint = "https://ecdict.gkzenti.cn/dict/";
 
     /// <summary>
+    /// Where the transcript page looks a word up: the dictionary API, or the
+    /// translation API (an AI model). The dictionary is the default, so an
+    /// installation that is updated keeps the behaviour it had.
+    /// </summary>
+    public static LookupSource LookupSource { get; private set; } = LookupSource.Dictionary;
+
+    /// <summary>
     /// How many requests to the translation API may be on their way at the same time.
     /// </summary>
     public static int TranslationConcurrency { get; private set; } = DefaultTranslationConcurrency;
@@ -366,6 +373,19 @@ public static class SettingsService
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    /// <summary>Stores where a word of the transcript is looked up.</summary>
+    public static void SetLookupSource(LookupSource source)
+    {
+        if (source == LookupSource)
+        {
+            return;
+        }
+
+        LookupSource = source;
+        Save();
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
     /// <summary>Stores the engine the transcription runs on.</summary>
     public static void SetTranscriptionEngine(WhisperEngine engine)
     {
@@ -623,6 +643,11 @@ public static class SettingsService
                 DictionaryEndpoint = dictionary;
             }
 
+            if (Enum.TryParse<LookupSource>(settings.LookupSource, ignoreCase: true, out var lookupSource))
+            {
+                LookupSource = lookupSource;
+            }
+
             if (Enum.TryParse<WhisperEngine>(settings.TranscriptionEngine, out var engine))
             {
                 TranscriptionEngine = engine;
@@ -689,6 +714,7 @@ public static class SettingsService
                 TranslationConcurrency,
                 new Dictionary<string, TranslationProfile>(Profiles, StringComparer.Ordinal),
                 DictionaryEndpoint,
+                LookupSource.ToString(),
                 TranscriptionEngine.ToString(),
                 WhisperModel,
                 AudioLanguage,
@@ -722,6 +748,7 @@ public static class SettingsService
         int? TranslationConcurrency,
         Dictionary<string, TranslationProfile>? TranslationProfiles,
         string? DictionaryEndpoint,
+        string? LookupSource,
         string? TranscriptionEngine,
         string? WhisperModel,
         string? AudioLanguage,

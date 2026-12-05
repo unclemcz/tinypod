@@ -34,10 +34,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         Translation,
         Dictionary,
+        AiLookup,
     }
 
     private readonly TranslationClient _translation;
-    private readonly DictionaryClient _dictionary;
+    private readonly WordLookupService _lookup;
     private readonly WhisperModelService _models;
     private readonly SubscriptionService _subscriptions;
     private readonly StorageService _storage;
@@ -69,14 +70,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(
         TranslationClient translation,
-        DictionaryClient dictionary,
+        WordLookupService lookup,
         WhisperModelService models,
         SubscriptionService subscriptions,
         StorageService storage,
         DownloadedLibrary library)
     {
         _translation = translation;
-        _dictionary = dictionary;
+        _lookup = lookup;
         _models = models;
         _subscriptions = subscriptions;
         _storage = storage;
@@ -123,11 +124,89 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private int _translationConcurrency = SettingsService.DefaultTranslationConcurrency;
 
-    // ---------------------------------------------------------------- dictionary
+    // ---------------------------------------------------------------- lookup
+
+    /// <summary>
+    /// Where a word of the transcript is looked up. The index of the picker:
+    /// 0 is the dictionary API, 1 is the translation API (an AI model).
+    /// </summary>
+    [ObservableProperty]
+    private int _lookupSourceIndex;
+
+    /// <summary>True when the dictionary API answers the lookups.</summary>
+    public bool IsDictionaryLookup => LookupSourceIndex == 0;
+
+    /// <summary>True when the translation API answers the lookups.</summary>
+    public bool IsAiLookup => LookupSourceIndex == 1;
 
     /// <summary>The address of the dictionary the transcript page looks words up in.</summary>
     [ObservableProperty]
     private string _dictionaryEndpoint = string.Empty;
+
+    /// <summary>True when the translation settings name an endpoint, a model and a key.</summary>
+    public bool IsAiLookupConfigured =>
+        TranslationEndpoint.Trim().Length > 0 &&
+        TranslationModel.Trim().Length > 0 &&
+        TranslationApiKey.Trim().Length > 0;
+
+    /// <summary>
+    /// "使用翻译接口：DeepSeek · deepseek-flash · 简体中文" — the service, the
+    /// model and the language the AI lookup will use.
+    /// </summary>
+    public string AiLookupSummary
+    {
+        get
+        {
+            var parts = new List<string>(3);
+
+            var name = LookupInterfaceName();
+            if (name.Length > 0)
+            {
+                parts.Add(name);
+            }
+
+            var model = TranslationModel.Trim();
+            if (model.Length > 0)
+            {
+                parts.Add(model);
+            }
+
+            parts.Add(LanguageNameAt(TranslationTargetLanguageIndex));
+
+            return LocalizationService.Format("L.Lookup.AiSummary", string.Join(" · ", parts));
+        }
+    }
+
+    /// <summary>
+    /// The line under the summary: what the AI lookup is, or that the translation
+    /// settings are not filled in yet.
+    /// </summary>
+    public string AiLookupHint => IsAiLookupConfigured
+        ? LocalizationService.Translate("L.Lookup.AiHint")
+        : LocalizationService.Translate("L.Lookup.AiMissingConfig");
+
+    /// <summary>
+    /// The interface of the AI lookup: the service of the settings, or its address
+    /// when the service is a custom one.
+    /// </summary>
+    private string LookupInterfaceName()
+    {
+        var provider = ServiceAt(TranslationServiceIndex);
+
+        return provider.Length == 0 || provider == TranslationPresets.Custom.Name
+            ? TranslationEndpoint.Trim()
+            : provider;
+    }
+
+    /// <summary>The name of the target language of the translation, localised.</summary>
+    private static string LanguageNameAt(int index) => LanguageAt(index) switch
+    {
+        "en" => LocalizationService.Translate("L.Language.English"),
+        "ja" => LocalizationService.Translate("L.Language.Japanese"),
+        "ko" => LocalizationService.Translate("L.Language.Korean"),
+        "zh-Hans" => LocalizationService.Translate("L.Language.SimplifiedChinese"),
+        var code => TranslationLanguages.NameOf(code),
+    };
 
     // ---------------------------------------------------------- transcription
 
@@ -303,8 +382,44 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ValidationFailed));
     }
 
-    partial void OnTranslationServiceIndexChanged(int value) =>
+    partial void OnTranslationServiceIndexChanged(int value)
+    {
         OnPropertyChanged(nameof(TranslationModelPlaceholder));
+        OnPropertyChanged(nameof(AiLookupSummary));
+        OnPropertyChanged(nameof(IsAiLookupConfigured));
+        OnPropertyChanged(nameof(AiLookupHint));
+    }
+
+    partial void OnTranslationEndpointChanged(string value)
+    {
+        OnPropertyChanged(nameof(AiLookupSummary));
+        OnPropertyChanged(nameof(IsAiLookupConfigured));
+        OnPropertyChanged(nameof(AiLookupHint));
+    }
+
+    partial void OnTranslationModelChanged(string value)
+    {
+        OnPropertyChanged(nameof(AiLookupSummary));
+        OnPropertyChanged(nameof(IsAiLookupConfigured));
+        OnPropertyChanged(nameof(AiLookupHint));
+    }
+
+    partial void OnTranslationApiKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAiLookupConfigured));
+        OnPropertyChanged(nameof(AiLookupHint));
+    }
+
+    partial void OnTranslationTargetLanguageIndexChanged(int value) =>
+        OnPropertyChanged(nameof(AiLookupSummary));
+
+    partial void OnLookupSourceIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsDictionaryLookup));
+        OnPropertyChanged(nameof(IsAiLookup));
+        OnPropertyChanged(nameof(AiLookupSummary));
+        OnPropertyChanged(nameof(AiLookupHint));
+    }
 
     partial void OnTranscriptionEngineIndexChanged(int value) =>
         OnPropertyChanged(nameof(IsLocalEngine));
@@ -337,6 +452,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         TranslationTargetLanguageIndex = IndexOfLanguage(SettingsService.TranslationTargetLanguage);
         TranslationConcurrency = SettingsService.TranslationConcurrency;
 
+        LookupSourceIndex = SettingsService.LookupSource == LookupSource.Ai ? 1 : 0;
         DictionaryEndpoint = SettingsService.DictionaryEndpoint;
 
         TranscriptionEngineIndex = SettingsService.TranscriptionEngine == WhisperEngine.OpenAi ? 1 : 0;
@@ -415,6 +531,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         SettingsService.SetDictionaryEndpoint(DictionaryEndpoint);
         DictionaryEndpoint = SettingsService.DictionaryEndpoint;
+    }
+
+    /// <summary>Stores the source the lookup of the transcript page uses.</summary>
+    public void ApplyLookupSource(int index)
+    {
+        var picked = index == 1 ? 1 : 0;
+
+        if (LookupSourceIndex != picked)
+        {
+            LookupSourceIndex = picked;
+        }
+
+        SettingsService.SetLookupSource(
+            picked == 1 ? LookupSource.Ai : LookupSource.Dictionary);
     }
 
     // ---------------------------------------------------------- transcription
@@ -527,28 +657,66 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Asks the dictionary whether its address works. The endpoint is tried with one
-    /// short word; an answer without entries still proves that the dictionary is
-    /// there, so it is a success with a note that the entry was empty.
+    /// Asks the source the lookup uses whether it works. The dictionary is tried
+    /// with one short word; an answer without entries still proves that the
+    /// dictionary is there, so it is a success with a note that the entry was
+    /// empty. The AI is asked to look the same word up, so the validation is the
+    /// request the transcript page makes — not only a check that the chat API is
+    /// reachable.
     /// </summary>
     [RelayCommand]
-    private async Task ValidateDictionaryAsync()
+    private async Task ValidateLookupAsync()
     {
-        ApplyDictionarySettings();
+        ApplyLookupSource(LookupSourceIndex);
 
-        BeginValidation(ValidationSource.Dictionary);
+        var source = IsAiLookup
+            ? ValidationSource.AiLookup
+            : ValidationSource.Dictionary;
+
+        BeginValidation(source);
 
         try
         {
-            var endpoint = DictionaryEndpoint.Trim();
-
-            if (!IsHttpEndpoint(endpoint))
+            if (IsAiLookup)
             {
-                ShowResult(false, LocalizationService.Translate("L.Dictionary.BadEndpoint"));
-                return;
+                // The fields of the page are the configuration the lookup will
+                // use, so they are stored before the model is asked.
+                ApplyTranslationSettings();
+
+                var endpoint = TranslationEndpoint.Trim();
+                var model = TranslationModel.Trim();
+                var key = TranslationApiKey.Trim();
+
+                if (endpoint.Length == 0 || model.Length == 0 || key.Length == 0)
+                {
+                    ShowResult(
+                        false,
+                        LocalizationService.Translate("L.Translation.MissingConfig"));
+                    return;
+                }
+
+                if (!IsHttpEndpoint(endpoint))
+                {
+                    ShowResult(
+                        false,
+                        LocalizationService.Translate("L.Translation.BadEndpoint"));
+                    return;
+                }
+            }
+            else
+            {
+                ApplyDictionarySettings();
+
+                if (!IsHttpEndpoint(DictionaryEndpoint.Trim()))
+                {
+                    ShowResult(
+                        false,
+                        LocalizationService.Translate("L.Dictionary.BadEndpoint"));
+                    return;
+                }
             }
 
-            var answer = await _dictionary.LookupAsync(DictionaryTestWord, _cancellation.Token);
+            var answer = await _lookup.LookupAsync(DictionaryTestWord, _cancellation.Token);
 
             ShowResult(
                 answer.Succeeded,
@@ -842,17 +1010,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         IsValidating = true;
 
         DialogTitle = LocalizationService.Translate(TitleKey(source));
-        DialogMessage = LocalizationService.Translate(
-            source == ValidationSource.Dictionary
-                ? "L.Dictionary.ValidatingHint"
-                : "L.Translation.ValidatingHint");
+        DialogMessage = LocalizationService.Translate(ValidatingKey(source));
         Dialog = SettingsDialog.ValidationResult;
     }
 
-    private static string TitleKey(ValidationSource source) =>
-        source == ValidationSource.Dictionary
-            ? "L.Dictionary.ResultTitle"
-            : "L.Translation.ResultTitle";
+    private static string TitleKey(ValidationSource source) => source switch
+    {
+        ValidationSource.AiLookup => "L.Lookup.AiResultTitle",
+        ValidationSource.Dictionary => "L.Dictionary.ResultTitle",
+        _ => "L.Translation.ResultTitle",
+    };
+
+    private static string ValidatingKey(ValidationSource source) => source switch
+    {
+        ValidationSource.AiLookup => "L.Lookup.AiValidatingHint",
+        ValidationSource.Dictionary => "L.Dictionary.ValidatingHint",
+        _ => "L.Translation.ValidatingHint",
+    };
 
     /// <summary>True when the address is one the HTTP client can post to.</summary>
     private static bool IsHttpEndpoint(string endpoint) =>
@@ -860,8 +1034,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>
-    /// One line about what the dictionary answered for the test word — what the
-    /// result dialog shows when the address works.
+    /// One line about what the source answered for the test word — what the result
+    /// dialog shows when the source works.
     /// </summary>
     private static string Describe(IReadOnlyList<DictionaryEntry> entries)
     {
@@ -918,21 +1092,28 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var dictionary = _resultSource == ValidationSource.Dictionary;
         DialogTitle = LocalizationService.Translate(TitleKey(_resultSource));
 
         if (_outcome is not { } outcome)
         {
             // The validation is still running: the hint is the text of the dialog.
-            DialogMessage = LocalizationService.Translate(
-                dictionary ? "L.Dictionary.ValidatingHint" : "L.Translation.ValidatingHint");
+            DialogMessage = LocalizationService.Translate(ValidatingKey(_resultSource));
             return;
         }
 
         DialogMessage = LocalizationService.Format(
-            dictionary
-                ? (outcome ? "L.Dictionary.ValidateSucceeded" : "L.Dictionary.ValidateFailed")
-                : (outcome ? "L.Translation.ValidateSucceeded" : "L.Translation.ValidateFailed"),
+            _resultSource switch
+            {
+                ValidationSource.AiLookup => outcome
+                    ? "L.Lookup.AiValidateSucceeded"
+                    : "L.Lookup.AiValidateFailed",
+                ValidationSource.Dictionary => outcome
+                    ? "L.Dictionary.ValidateSucceeded"
+                    : "L.Dictionary.ValidateFailed",
+                _ => outcome
+                    ? "L.Translation.ValidateSucceeded"
+                    : "L.Translation.ValidateFailed",
+            },
             _detail);
 
         ValidationSucceeded = outcome;
@@ -948,6 +1129,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(AudioUsageText));
         OnPropertyChanged(nameof(TranscriptUsageText));
         OnPropertyChanged(nameof(TotalUsageText));
+        OnPropertyChanged(nameof(AiLookupSummary));
+        OnPropertyChanged(nameof(AiLookupHint));
 
         foreach (var row in CleanUpPodcasts)
         {

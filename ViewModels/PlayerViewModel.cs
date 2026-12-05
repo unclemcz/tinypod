@@ -16,6 +16,7 @@ public sealed partial class PlayerViewModel : ObservableObject
 {
     private readonly AudioPlayerService _player;
     private readonly HistoryService _history;
+    private readonly PlaybackPositionService _positions;
 
     /// <summary>True while the seek bar is being dragged.</summary>
     private bool _isScrubbing;
@@ -50,10 +51,14 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Writes the time that was heard into the history from time to time.</summary>
     private readonly DispatcherTimer _timer;
 
-    public PlayerViewModel(AudioPlayerService player, HistoryService history)
+    public PlayerViewModel(
+        AudioPlayerService player,
+        HistoryService history,
+        PlaybackPositionService positions)
     {
         _player = player;
         _history = history;
+        _positions = positions;
 
         _player.StateChanged += (_, _) =>
         {
@@ -62,16 +67,26 @@ public sealed partial class PlayerViewModel : ObservableObject
         };
 
         _player.PositionChanged += (_, _) => OnPlayerChanged();
-        _player.Finished += (_, _) => OnPlayerChanged();
+        _player.Finished += (_, _) =>
+        {
+            // The episode played to its end, so there is nothing left to resume: it
+            // starts from the beginning when it is played again.
+            ForgetPlaybackPosition();
+            OnPlayerChanged();
+        };
 
         // The player reads the length from the file, which can be more accurate than
         // the length the feed published.
         _player.DurationChanged += (_, _) => OnPlayerChanged();
 
-        // The time that was heard is written into the history every minute, so a
-        // crash does not lose more than that.
+        // The time that was heard and the position of the playback are written every
+        // minute, so a crash does not lose more than that.
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
-        _timer.Tick += (_, _) => CommitListening();
+        _timer.Tick += (_, _) =>
+        {
+            CommitListening();
+            SavePlaybackPosition();
+        };
         _timer.Start();
     }
 
@@ -141,8 +156,45 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>The position in the file, e.g. "12:04".</summary>
     public string PositionText => Format(DisplayPosition);
 
-    /// <summary>The length of the file, e.g. "45:12".</summary>
-    public string DurationText => Format(_player.Duration);
+    /// <summary>
+    /// True while the time at the right of the seek bar shows what is left of the
+    /// episode instead of its length.
+    /// </summary>
+    private bool _showRemaining;
+
+    /// <summary>
+    /// The time at the right of the seek bar: the length of the episode, or what
+    /// is left of it when the time was clicked. The remaining time carries a minus
+    /// in front of it, as the players that show one do.
+    /// </summary>
+    public string DurationText
+    {
+        get
+        {
+            if (!_showRemaining)
+            {
+                return Format(_player.Duration);
+            }
+
+            var remaining = _player.Duration - DisplayPosition;
+
+            // An episode that is over has nothing left to count down.
+            return remaining > TimeSpan.Zero
+                ? "-" + Format(remaining)
+                : Format(TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>
+    /// Switches the time at the right of the seek bar between the length of the
+    /// episode and what is left of it.
+    /// </summary>
+    [RelayCommand]
+    private void ToggleRemaining()
+    {
+        _showRemaining = !_showRemaining;
+        OnPropertyChanged(nameof(DurationText));
+    }
 
     /// <summary>The length of the file.</summary>
     public TimeSpan Duration => _player.Duration;
@@ -229,6 +281,10 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// </summary>
     public bool PlayEpisode(PodcastEpisode episode, string podcastTitle, string podcastId, TimeSpan? duration)
     {
+        // The position of the episode that is loaded belongs to that one: the
+        // player is about to take another file, and the position would be lost.
+        SavePlaybackPosition();
+
         CurrentEpisode = episode;
         CurrentPodcastId = podcastId;
         NowPlayingTitle = episode.Title;
@@ -242,7 +298,11 @@ public sealed partial class PlayerViewModel : ObservableObject
         // can show while the audio starts.
         SetChapters(episode);
 
-        var played = _player.Play(episode.LocalPath, _duration);
+        // An episode that was left unfinished is continued where it was left.
+        var played = _player.Play(
+            episode.LocalPath,
+            _duration,
+            ResumePosition(episode));
 
         // The time that was heard of the episode before belongs to that one.
         CommitListening();
@@ -275,6 +335,9 @@ public sealed partial class PlayerViewModel : ObservableObject
             // playing, and the bar already shows it.
             return;
         }
+
+        // The position of the episode that is loaded belongs to that one.
+        SavePlaybackPosition();
 
         _player.Stop();
 
@@ -432,6 +495,62 @@ public sealed partial class PlayerViewModel : ObservableObject
         _history.Record(episode, podcastTitle, podcastId, heard);
     }
 
+    /// <summary>
+    /// Remembers where the episode that is loaded was left.
+    ///
+    /// The position is stored in a file of its own, and it is written when the
+    /// playback is paused, when another episode is loaded and when the app goes.
+    /// Nothing is remembered for a playback that is stopped or finished: there is
+    /// no position to continue from then.
+    /// </summary>
+    public void SavePlaybackPosition()
+    {
+        if (CurrentEpisode is not { } episode)
+        {
+            return;
+        }
+
+        if (_player.State is not (PlaybackState.Playing or PlaybackState.Paused))
+        {
+            return;
+        }
+
+        if (!string.Equals(_player.CurrentFile, episode.LocalPath, StringComparison.Ordinal))
+        {
+            // The player holds another file than the episode that is loaded; the
+            // position is not this episode's.
+            return;
+        }
+
+        var position = _player.Position;
+        if (position <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        _positions.Set(episode.LocalPath, position);
+        _positions.Save();
+    }
+
+    /// <summary>Forgets the position of the episode that is loaded; it was played to its end.</summary>
+    private void ForgetPlaybackPosition()
+    {
+        if (CurrentEpisode is not { } episode)
+        {
+            return;
+        }
+
+        _positions.Clear(episode.LocalPath);
+        _positions.Save();
+    }
+
+    /// <summary>Where the episode should start: where it was left, if it was.</summary>
+    private TimeSpan ResumePosition(PodcastEpisode episode)
+    {
+        var position = _positions.Get(episode.LocalPath) ?? TimeSpan.Zero;
+        return position > TimeSpan.Zero ? position : TimeSpan.Zero;
+    }
+
     /// <summary>Starts, pauses or continues the playback.</summary>
     [RelayCommand]
     public void TogglePlayPause()
@@ -440,13 +559,17 @@ public sealed partial class PlayerViewModel : ObservableObject
         {
             case PlaybackState.Playing:
                 _player.Pause();
+
+                // The episode was left at this position: it is remembered even when
+                // the app does not get the chance to say goodbye.
+                SavePlaybackPosition();
                 break;
             case PlaybackState.Paused:
                 _player.Resume();
                 break;
             case PlaybackState.Stopped:
-                // The episode is loaded but nothing is playing: it starts from
-                // the beginning.
+                // The episode is loaded but nothing is playing: it starts where it
+                // was left — or from the beginning when it was never played.
                 StartCurrent();
                 break;
         }
@@ -462,7 +585,12 @@ public sealed partial class PlayerViewModel : ObservableObject
             return;
         }
 
-        if (!_player.Play(episode.LocalPath, _duration ?? episode.MeasuredDuration ?? episode.Duration))
+        // The episode continues where it was left — or starts at the beginning
+        // when it was never played.
+        if (!_player.Play(
+                episode.LocalPath,
+                _duration ?? episode.MeasuredDuration ?? episode.Duration,
+                ResumePosition(episode)))
         {
             StatusMessage = LocalizationService.Translate(
                 _player.IsAvailable ? "L.Player.PlayFailed" : "L.Player.NoPlayer");
@@ -473,6 +601,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     public void Stop()
     {
+        // The episode that is loaded is not finished: stopping only puts it down,
+        // and it is continued from here when it is started again.
+        SavePlaybackPosition();
         _player.Stop();
         OnPlayerChanged();
     }

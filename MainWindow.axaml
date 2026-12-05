@@ -187,7 +187,11 @@
                     </Grid>
                     <Grid ColumnDefinitions="*,Auto,Auto">
                         <TextBlock Grid.Column="0" Text="{Binding PlayerViewModel.PositionText}" Classes="faint"/>
-                        <TextBlock Grid.Column="1" Text="{Binding PlayerViewModel.DurationText}" Classes="faint" Margin="0,0,14,0"/>
+                        <Button Grid.Column="1" Classes="timeToggle" Margin="0,0,14,0"
+                                Command="{Binding PlayerViewModel.ToggleRemainingCommand}"
+                                AutomationProperties.Name="{DynamicResource L.Player.TimeToggle}">
+                            <TextBlock Text="{Binding PlayerViewModel.DurationText}" Classes="faint"/>
+                        </Button>
                         <TextBlock Grid.Column="2" Text="1.0x" Classes="faint"/>
                     </Grid>
                 </StackPanel>

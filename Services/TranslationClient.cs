@@ -52,13 +52,19 @@ public sealed class TranslationClient
             model,
             provider,
             maxTokens: 16,
-            ct);
+            ct: ct);
     }
 
     /// <summary>
     /// Sends a message to the API and returns the text of its answer.
     ///
     /// A rate limit or a busy service is waited out and the request is made again.
+    ///
+    /// <paramref name="jsonMode"/> tells the API that the answer is a JSON object.
+    /// It is used by the word lookup, whose answer is read as one; the translation
+    /// and the summary are plain text and do not ask for it. DeepSeek and Ollama
+    /// are given <c>response_format</c>; a custom service is not, because a
+    /// compatible API is not required to know that field.
     /// </summary>
     public async Task<TranslationAnswer> CompleteAsync(
         string prompt,
@@ -67,9 +73,10 @@ public sealed class TranslationClient
         string model,
         string provider,
         int maxTokens = 4096,
+        bool jsonMode = false,
         CancellationToken ct = default)
     {
-        var body = RequestBody(prompt, model, maxTokens, provider);
+        var body = RequestBody(prompt, model, maxTokens, provider, jsonMode);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -135,34 +142,54 @@ public sealed class TranslationClient
         string prompt,
         string model,
         int maxTokens,
-        string provider)
+        string provider,
+        bool jsonMode)
     {
         var messages = new[]
         {
             new { role = "user", content = prompt },
         };
 
+        var body = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["messages"] = messages,
+            ["max_tokens"] = maxTokens,
+            ["stream"] = false,
+        };
+
         if (TranslationPresets.IsOllama(provider))
         {
-            return JsonSerializer.Serialize(new
-            {
-                model,
-                messages,
-                max_tokens = maxTokens,
-                stream = false,
-                reasoning_effort = "none",
-            });
+            body["reasoning_effort"] = "none";
+        }
+        else
+        {
+            body["thinking"] = new { type = "disabled" };
         }
 
-        return JsonSerializer.Serialize(new
+        if (jsonMode)
         {
-            model,
-            messages,
-            max_tokens = maxTokens,
-            stream = false,
-            thinking = new { type = "disabled" },
-        });
+            // The answer is read as JSON: a temperature of zero keeps it stable,
+            // and the services that know the field are asked for a JSON object.
+            body["temperature"] = 0;
+
+            if (SupportsJsonMode(provider))
+            {
+                body["response_format"] = new { type = "json_object" };
+            }
+        }
+
+        return JsonSerializer.Serialize(body);
     }
+
+    /// <summary>
+    /// True when the service understands <c>response_format</c>. DeepSeek and
+    /// Ollama do; a custom service is not asked, because the field is not part of
+    /// the protocol it has to speak.
+    /// </summary>
+    private static bool SupportsJsonMode(string provider) =>
+        TranslationPresets.IsOllama(provider) ||
+        string.Equals(TranslationPresets.DeepSeek.Name, provider, StringComparison.Ordinal);
 
     /// <summary>
     /// True when the status is one that comes again when the request is repeated:

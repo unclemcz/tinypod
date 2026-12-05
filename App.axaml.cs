@@ -33,6 +33,12 @@ public partial class App : Application
     /// <summary>Looks words up in the dictionary API.</summary>
     public DictionaryClient Dictionary { get; }
 
+    /// <summary>Looks words up with the translation API: an AI model.</summary>
+    public AiDictionaryClient AiDictionary { get; }
+
+    /// <summary>Looks words up in the source the user picked.</summary>
+    public WordLookupService WordLookup { get; }
+
     /// <summary>Translates a transcript with the API.</summary>
     public TranscriptTranslator Translator { get; }
 
@@ -53,6 +59,9 @@ public partial class App : Application
 
     /// <summary>Keeps the record of what was listened to.</summary>
     public HistoryService History { get; }
+
+    /// <summary>Remembers where each episode was left, so it can be continued.</summary>
+    public PlaybackPositionService PlaybackPositions { get; }
 
     /// <summary>Does the work of a batch: the download, the transcription and the translation.</summary>
     public BatchService Batch { get; }
@@ -91,6 +100,8 @@ public partial class App : Application
         Player = new AudioPlayerService();
         Translation = new TranslationClient();
         Dictionary = new DictionaryClient();
+        AiDictionary = new AiDictionaryClient(Translation);
+        WordLookup = new WordLookupService(Dictionary, AiDictionary);
         Translator = new TranscriptTranslator(Translation);
         Summarizer = new TranscriptSummarizer(Translation);
         Models = new WhisperModelService();
@@ -98,6 +109,7 @@ public partial class App : Application
         Transcripts = new TranscriptService();
         Converter = new AudioConverter();
         History = new HistoryService();
+        PlaybackPositions = new PlaybackPositionService();
 
         // The episodes that are on the disk, grouped by podcast: both the batch
         // page and the picker of the transcript page read their list from it.
@@ -108,13 +120,13 @@ public partial class App : Application
         Storage = new StorageService(Transcripts);
 
         ManageViewModel = new ManageViewModel(Subscriptions, Covers, PodcastSearch);
-        PlayerViewModel = new PlayerViewModel(Player, History);
+        PlayerViewModel = new PlayerViewModel(Player, History, PlaybackPositions);
         SubscriptionsViewModel = new SubscriptionsViewModel(Subscriptions, Covers, Downloads, PlayerViewModel);
         SettingsViewModel = new SettingsViewModel(
-            Translation, Dictionary, Models, Subscriptions, Storage, library);
+            Translation, WordLookup, Models, Subscriptions, Storage, library);
         TranscriptViewModel = new TranscriptViewModel(
             Subscriptions, library, Transcripts, Models, Transcriber, Translator, Summarizer,
-            Converter, PlayerViewModel, Dictionary);
+            Converter, PlayerViewModel, WordLookup);
         HistoryViewModel = new HistoryViewModel(History, Subscriptions, Transcripts, library);
         BatchViewModel = new BatchViewModel(Subscriptions, Batch, Transcripts);
 
@@ -162,15 +174,22 @@ public partial class App : Application
             desktop.MainWindow = new MainWindow();
 
             // The time that was heard is written into the history from time to
-            // time; the last of it is written when the app goes.
-            desktop.ShutdownRequested += (_, _) => PlayerViewModel.CommitListening();
+            // time; the last of it is written when the app goes. The position of
+            // the playback is written with it, so the episode is continued from
+            // where it was left the next time it is played.
+            desktop.ShutdownRequested += (_, _) =>
+            {
+                PlayerViewModel.SavePlaybackPosition();
+                PlayerViewModel.CommitListening();
+            };
 
             // The player is a program of its own: it does not stop when the app
             // goes, so the episode would keep playing in the background. It is
             // stopped here, when the app is on its way out — and the time that
-            // was heard up to that moment is written first.
+            // was heard and the position that was reached are written first.
             desktop.Exit += (_, _) =>
             {
+                PlayerViewModel.SavePlaybackPosition();
                 PlayerViewModel.CommitListening();
                 Player.Dispose();
             };
@@ -183,9 +202,10 @@ public partial class App : Application
 
         // The runtime stops the app when it is told to (a signal, the end of
         // the session): the player has to go with it there as well, and the time
-        // that was heard up to then is written first.
+        // that was heard and the position that was reached are written first.
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
+            PlayerViewModel.SavePlaybackPosition();
             PlayerViewModel.CommitListening();
             Player.Dispose();
         };

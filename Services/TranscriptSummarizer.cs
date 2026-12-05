@@ -41,7 +41,7 @@ public sealed class TranscriptSummarizer
             model,
             provider,
             maxTokens: 2048,
-            ct);
+            ct: ct);
 
         if (!answer.Succeeded)
         {

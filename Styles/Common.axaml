@@ -179,6 +179,31 @@
     <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
   </Style>
 
+  <!-- The time at the right of the seek bar of the player: it shows the length of
+       the episode or what is left of it, and a click trades the two. It has no
+       chrome of its own — the text is what the eye sees, and the accent colour on
+       hover is what says it answers to a click. -->
+  <Style Selector="Button.timeToggle">
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+
+  <Style Selector="Button.timeToggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+
+  <Style Selector="Button.timeToggle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+
+  <Style Selector="Button.timeToggle:pointerover TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+  </Style>
+
   <!-- Sidebar navigation item -->
   <Style Selector="ToggleButton.nav">
     <Setter Property="Padding" Value="10,9"/>

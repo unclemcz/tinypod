@@ -44,9 +44,9 @@
                               Click="OnNavClick">
                     <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Translation}"/>
                 </ToggleButton>
-                <ToggleButton Name="NavDictionary" Classes="nav" Tag="dictionary"
+                <ToggleButton Name="NavLookup" Classes="nav" Tag="lookup"
                               Click="OnNavClick">
-                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Dictionary}"/>
+                    <TextBlock Classes="navLabel" Text="{DynamicResource L.Settings.Lookup}"/>
                 </ToggleButton>
                 <ToggleButton Name="NavStorage" Classes="nav" Tag="storage"
                               Click="OnNavClick">
@@ -292,26 +292,58 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- ================ 词典 ================ -->
-                    <!-- The address of the dictionary the transcript page looks
-                         words up in. The lookup itself needs nothing else. -->
-                    <Border Classes="card" Padding="18,16" Name="DictionaryCard">
+                    <!-- ================ 取词 ================ -->
+                    <!-- The source of a word lookup: the dictionary API of the
+                         settings, or the translation API (an AI model). The AI
+                         uses the configuration of the 翻译 section; the
+                         dictionary keeps its own address. -->
+                    <Border Classes="card" Padding="18,16" Name="LookupCard">
                         <StackPanel Spacing="14">
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{DynamicResource L.Settings.Dictionary}" Classes="sectionTitle"/>
-                                <TextBlock Text="{DynamicResource L.Settings.DictionaryHint}" Classes="meta"/>
+                                <TextBlock Text="{DynamicResource L.Settings.Lookup}" Classes="sectionTitle"/>
+                                <TextBlock Text="{DynamicResource L.Settings.LookupHint}" Classes="meta"/>
                             </StackPanel>
 
-                            <Grid ColumnDefinitions="210,*">
-                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Dictionary.Endpoint}"
+                            <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource L.Lookup.Source}"
                                            TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                                <ComboBox Grid.Row="0" Grid.Column="1" Name="LookupSourceSelector"
+                                          SelectedIndex="{Binding LookupSourceIndex, Mode=TwoWay}"
+                                          HorizontalAlignment="Left" Width="230"
+                                          SelectionChanged="OnLookupSourceChanged">
+                                    <ComboBoxItem Content="{DynamicResource L.Lookup.SourceDictionary}"/>
+                                    <ComboBoxItem Content="{DynamicResource L.Lookup.SourceAi}"/>
+                                </ComboBox>
+
+                                <!-- The dictionary API, used only in dictionary mode. -->
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource L.Dictionary.Endpoint}"
+                                           TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,10,0,0"
+                                           IsVisible="{Binding IsDictionaryLookup}"/>
+                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,10,0,0"
+                                      Name="DictionaryLookupRow"
+                                      IsVisible="{Binding IsDictionaryLookup}">
                                     <TextBox Grid.Column="0" Name="DictionaryEndpointBox"
                                              Text="{Binding DictionaryEndpoint, Mode=TwoWay}"
                                              KeyDown="OnDictionaryKeyDown" LostFocus="OnDictionaryLostFocus"/>
                                     <Button Grid.Column="1" Classes="ghost"
                                             Content="{DynamicResource L.Common.Validate}" Margin="8,0,0,0"
-                                            Command="{Binding ValidateDictionaryCommand}"/>
+                                            Command="{Binding ValidateLookupCommand}"/>
+                                </Grid>
+
+                                <!-- The AI of the translation settings, used in AI mode. -->
+                                <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto"
+                                      Margin="0,10,0,0" Name="AiLookupRow"
+                                      IsVisible="{Binding IsAiLookup}">
+                                    <StackPanel Grid.Column="0" Spacing="3">
+                                        <TextBlock Text="{Binding AiLookupSummary}" Classes="meta"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding AiLookupHint}" Classes="faint"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="ghost"
+                                            Content="{DynamicResource L.Common.Validate}" Margin="8,0,0,0"
+                                            VerticalAlignment="Top"
+                                            Command="{Binding ValidateLookupCommand}"/>
                                 </Grid>
                             </Grid>
                         </StackPanel>

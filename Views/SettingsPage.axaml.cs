@@ -39,7 +39,7 @@ public partial class SettingsPage : UserControl
             NavDownloads,
             NavTranscription,
             NavTranslation,
-            NavDictionary,
+            NavLookup,
             NavStorage,
             NavAbout,
         });
@@ -413,6 +413,21 @@ public partial class SettingsPage : UserControl
     }
 
     /// <summary>
+    /// Stores the source a word of the transcript is looked up in. The index is
+    /// taken from the picker: the selection is reported before the binding has put
+    /// it into the view model.
+    /// </summary>
+    private void OnLookupSourceChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || sender is not ComboBox combo)
+        {
+            return;
+        }
+
+        _viewModel.ApplyLookupSource(combo.SelectedIndex);
+    }
+
+    /// <summary>
     /// Stores how many requests may be on their way to the API at the same time.
     /// </summary>
     private void OnTranslationConcurrencyChanged(object? sender, NumericUpDownValueChangedEventArgs e)
@@ -490,7 +505,7 @@ public partial class SettingsPage : UserControl
             "downloads" => DownloadsCard,
             "transcription" => TranscriptionCard,
             "translation" => TranslationCard,
-            "dictionary" => DictionaryCard,
+            "lookup" => LookupCard,
             "storage" => StorageCard,
             "about" => AboutCard,
             _ => null,
